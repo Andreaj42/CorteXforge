@@ -88,11 +88,14 @@ def measure_band_power(
 
     nyquist = float(sample_rate) / 2.0
 
-    if low_bb < -nyquist or high_bb > nyquist:
-        raise ValueError("requested frequency band lies outside RX bandwidth")
-
     if high_bb <= low_bb:
         raise ValueError("invalid frequency band")
+
+    low_bb = max(low_bb, -nyquist)
+    high_bb = min(high_bb, nyquist)
+
+    if high_bb <= low_bb:
+        raise ValueError("requested frequency band is outside RX bandwidth")
 
     # Frequencies represented by the complex FFT.
     frequencies = np.fft.fftfreq(
@@ -150,9 +153,9 @@ def measure_band_power(
     return {
         "sample_start": int(sample_start),
         "sample_count": len(band_powers) * fft_size,
-        "freq_low": float(freq_low),
-        "freq_high": float(freq_high),
-        "bandwidth_hz": float(freq_high - freq_low),
+        "freq_low": low_bb + center_frequency,
+        "freq_high": high_bb + center_frequency,
+        "bandwidth_hz": high_bb - low_bb,
         "mean_power": mean_power,
         "power_dbfs": _dbfs_from_mean_power(mean_power),
     }

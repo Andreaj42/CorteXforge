@@ -143,7 +143,16 @@ def timeline_to_sigmf_annotations(
                     "power_dbfs"
                 ]
 
-                annotation["cortexforge:measurement_bandwidth_hz"] = signal_bandwidth_hz
+                annotation["cortexforge:measurement_bandwidth_hz"] = burst_stats[
+                    "bandwidth_hz"
+                ]
+                annotation["cortexforge:measurement_freq_lower_edge"] = burst_stats[
+                    "freq_low"
+                ]
+
+                annotation["cortexforge:measurement_freq_upper_edge"] = burst_stats[
+                    "freq_high"
+                ]
 
                 if signal_mean_power > 0:
                     annotation["cortexforge:rx_signal_power_dbfs"] = 10.0 * math.log10(
