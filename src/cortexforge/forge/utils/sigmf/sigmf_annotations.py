@@ -1,35 +1,20 @@
 import math
 
 from cortexforge.forge.utils.compute_baseline import (
-    MIN_LINEAR_POWER,
+    MIN_MEASUREMENT_SAMPLES,
+    compute_signal_metrics,
     measure_band_power,
 )
 from cortexforge.forge.utils.node_identity import get_node_name
 from cortexforge.forge.utils.node_layout import distance
+from cortexforge.time_frequency import (
+    frequency_bounds,
+    longest_isolated_interval,
+)
 
 
 def make_sigmf_annotations(annotations):
     return sorted(annotations, key=lambda a: a["core:sample_start"])
-
-
-def theoretical_bandwidth_hz(ev):
-    modulation = ev["modulation"].upper()
-    symbol_rate = float(ev["symbol_rate"])
-    rolloff = float(ev["roll_off"])
-
-    # Default occupied RF bandwidth.
-    bw = (1.0 + rolloff) * symbol_rate
-
-    if modulation in {"AM-SSB", "AM-SSB-WC", "AM-SSB-SC"}:
-        return 0.5 * bw
-    # Règle de Carson
-    if modulation == "FM":
-        sample_rate = float(ev["sample_rate_sps"])
-        freq_dev_hz = min(symbol_rate * 0.25, sample_rate * 0.20)
-        message_bw = 0.5 * bw
-        return 2.0 * (freq_dev_hz + message_bw)
-
-    return bw
 
 
 def timeline_to_sigmf_annotations(
@@ -41,34 +26,11 @@ def timeline_to_sigmf_annotations(
 ):
     ann = []
 
-    baseline_start = baseline_stat["skip_samples"]
-    baseline_count = baseline_stat["win_samples"]
-
-    # Avoid recomputing the same 1-second baseline FFT
-    # for every annotation having the same frequency band.
-    baseline_cache = {}
-
     for ev in events:
         start = round(ev["start_time_s"] * rx_sample_rate)
-
         count = round(ev["duration_s"] * rx_sample_rate)
 
-        modulation = ev["modulation"].upper()
-
-        signal_bandwidth_hz = theoretical_bandwidth_hz(ev)
-
-        f0 = ev["tx_frequency"]
-
-        if modulation in {
-            "AM-SSB",
-            "AM-SSB-WC",
-            "AM-SSB-SC",
-        }:
-            f_low = f0
-            f_high = f0 + signal_bandwidth_hz
-        else:
-            f_low = f0 - signal_bandwidth_hz / 2.0
-            f_high = f0 + signal_bandwidth_hz / 2.0
+        f_low, f_high = frequency_bounds(ev)
 
         annotation = {
             "core:sample_start": start,
@@ -87,94 +49,152 @@ def timeline_to_sigmf_annotations(
             "cortexforge:roll_off": ev["roll_off"],
         }
 
-        if rx_data_path is not None and start >= 0 and count > 0:
-            try:
-                # ---------------------------------
-                # Noise in the SAME frequency band
-                # ---------------------------------
+        ann.append(annotation)
 
-                band_key = (
-                    float(f_low),
-                    float(f_high),
-                )
+    if rx_data_path is None:
+        return make_sigmf_annotations(ann)
 
-                if band_key not in baseline_cache:
-                    baseline_cache[band_key] = measure_band_power(
-                        rx_data_path,
-                        sample_start=baseline_start,
-                        sample_count=baseline_count,
-                        sample_rate=rx_sample_rate,
-                        center_frequency=rx_center_frequency,
-                        freq_low=f_low,
-                        freq_high=f_high,
-                    )
+    if baseline_stat is None:
+        raise ValueError("A noise baseline is required for power estimation")
 
-                noise_stats = baseline_cache[band_key]
+    regions = [
+        (
+            a["core:sample_start"],
+            a["core:sample_start"] + a["core:sample_count"],
+            a["core:freq_lower_edge"],
+            a["core:freq_upper_edge"],
+        )
+        for a in ann
+    ]
 
-                # ---------------------------------
-                # Signal + noise in SAME band
-                # ---------------------------------
+    baseline_start = baseline_stat["skip_samples"]
+    baseline_count = baseline_stat["win_samples"]
 
-                burst_stats = measure_band_power(
+    baseline_cache = {}
+
+    for idx, annotation in enumerate(ann):
+        start, end, f_low, f_high = regions[idx]
+        count = end - start
+
+        if start < 0 or count <= 0:
+            annotation["cortexforge:power_estimation_status"] = "invalid_interval"
+            continue
+
+        try:
+            band_key = (f_low, f_high)
+
+            if band_key not in baseline_cache:
+                baseline_cache[band_key] = measure_band_power(
                     rx_data_path,
-                    sample_start=start,
-                    sample_count=count,
+                    sample_start=baseline_start,
+                    sample_count=baseline_count,
                     sample_rate=rx_sample_rate,
                     center_frequency=rx_center_frequency,
                     freq_low=f_low,
                     freq_high=f_high,
                 )
 
-                noise_mean_power = noise_stats["mean_power"]
+            noise_stats = baseline_cache[band_key]
 
-                total_mean_power = burst_stats["mean_power"]
+            burst_stats = measure_band_power(
+                rx_data_path,
+                sample_start=start,
+                sample_count=count,
+                sample_rate=rx_sample_rate,
+                center_frequency=rx_center_frequency,
+                freq_low=f_low,
+                freq_high=f_high,
+            )
 
-                # ---------------------------------
-                # Signal estimate
-                # ---------------------------------
+            annotation["cortexforge:rx_noise_power_dbfs"] = noise_stats["power_dbfs"]
 
-                signal_mean_power = total_mean_power - noise_mean_power
+            annotation["cortexforge:rx_total_power_dbfs"] = burst_stats["power_dbfs"]
 
-                annotation["cortexforge:rx_total_power_dbfs"] = burst_stats[
-                    "power_dbfs"
-                ]
+            annotation["cortexforge:measurement_bandwidth_hz"] = burst_stats[
+                "bandwidth_hz"
+            ]
 
-                annotation["cortexforge:rx_noise_power_dbfs"] = noise_stats[
-                    "power_dbfs"
-                ]
+            annotation["cortexforge:measurement_freq_lower_edge"] = burst_stats[
+                "freq_low"
+            ]
 
-                annotation["cortexforge:measurement_bandwidth_hz"] = burst_stats[
-                    "bandwidth_hz"
-                ]
-                annotation["cortexforge:measurement_freq_lower_edge"] = burst_stats[
-                    "freq_low"
-                ]
+            annotation["cortexforge:measurement_freq_upper_edge"] = burst_stats[
+                "freq_high"
+            ]
 
-                annotation["cortexforge:measurement_freq_upper_edge"] = burst_stats[
-                    "freq_high"
-                ]
+            clean_interval = longest_isolated_interval(idx, regions)
 
-                if signal_mean_power > 0:
-                    annotation["cortexforge:rx_signal_power_dbfs"] = 10.0 * math.log10(
-                        signal_mean_power / 2.0
-                    )
+            if clean_interval is None:
+                annotation["cortexforge:power_estimation_status"] = (
+                    "no_isolated_interval"
+                )
+                continue
 
-                    annotation["cortexforge:snr_db"] = 10.0 * math.log10(
-                        signal_mean_power
-                        / max(
-                            noise_mean_power,
-                            MIN_LINEAR_POWER,
-                        )
-                    )
+            clean_start, clean_end = clean_interval
+            clean_count = clean_end - clean_start
 
-                else:
-                    annotation["cortexforge:rx_signal_power_dbfs"] = "Non estimable"
+            if clean_count < MIN_MEASUREMENT_SAMPLES:
+                annotation["cortexforge:power_estimation_status"] = (
+                    "insufficient_isolated_samples"
+                )
+                continue
 
-                    annotation["cortexforge:snr_db"] = "Non estimable"
+            if clean_interval == (start, end):
+                clean_stats = burst_stats
+            else:
+                clean_stats = measure_band_power(
+                    rx_data_path,
+                    sample_start=clean_start,
+                    sample_count=clean_count,
+                    sample_rate=rx_sample_rate,
+                    center_frequency=rx_center_frequency,
+                    freq_low=f_low,
+                    freq_high=f_high,
+                )
 
-            except ValueError:
-                pass
+            if clean_stats["sample_count"] < MIN_MEASUREMENT_SAMPLES:
+                annotation["cortexforge:power_estimation_status"] = (
+                    "insufficient_isolated_samples"
+                )
+                continue
 
-        ann.append(annotation)
+            metrics = compute_signal_metrics(
+                noise_power=noise_stats["mean_power"],
+                clean_power=clean_stats["mean_power"],
+                total_power=burst_stats["mean_power"],
+            )
+
+            annotation["cortexforge:clean_sample_start"] = clean_stats["sample_start"]
+
+            annotation["cortexforge:clean_sample_count"] = clean_stats["sample_count"]
+
+            annotation["cortexforge:snr_db"] = metrics["snr_db"]
+            annotation["cortexforge:sinr_db"] = metrics["sinr_db"]
+
+            signal_power = metrics["signal_power"]
+            interference_power = metrics["interference_power"]
+
+            if signal_power > 0:
+                annotation["cortexforge:rx_signal_power_dbfs"] = 10.0 * math.log10(
+                    signal_power / 2.0
+                )
+
+            if interference_power > 0:
+                annotation["cortexforge:rx_interference_power_dbfs"] = (
+                    10.0 * math.log10(interference_power / 2.0)
+                )
+
+            if metrics["snr_db"] is None:
+                status = "invalid_signal_power"
+            elif metrics["sinr_db"] is None:
+                status = "invalid_interference_power"
+            else:
+                status = "valid"
+
+            annotation["cortexforge:power_estimation_status"] = status
+
+        except ValueError as exc:
+            annotation["cortexforge:power_estimation_status"] = "measurement_failed"
+            annotation["cortexforge:power_estimation_error"] = str(exc)
 
     return make_sigmf_annotations(ann)

@@ -2,8 +2,57 @@ import numpy as np
 import pytest
 
 from cortexforge.forge.utils.compute_baseline import (
+    compute_signal_metrics,
     measure_band_power,
 )
+
+
+def test_isolated_signal_metrics():
+    metrics = compute_signal_metrics(
+        noise_power=1.0,
+        clean_power=101.0,
+        total_power=101.0,
+    )
+
+    assert metrics["signal_power"] == 100.0
+    assert metrics["interference_power"] == 0.0
+    assert metrics["snr_db"] == pytest.approx(20.0)
+    assert metrics["sinr_db"] == pytest.approx(20.0)
+
+
+def test_interfered_signal_metrics():
+    metrics = compute_signal_metrics(
+        noise_power=1.0,
+        clean_power=101.0,
+        total_power=151.0,
+    )
+
+    assert metrics["signal_power"] == 100.0
+    assert metrics["interference_power"] == 50.0
+    assert metrics["snr_db"] == pytest.approx(20.0)
+    assert metrics["sinr_db"] == pytest.approx(2.9243, abs=1e-4)
+
+
+def test_negative_signal_power():
+    metrics = compute_signal_metrics(
+        noise_power=1.0,
+        clean_power=0.9,
+        total_power=2.0,
+    )
+
+    assert metrics["snr_db"] is None
+    assert metrics["sinr_db"] is None
+
+
+def test_negative_interference_power():
+    metrics = compute_signal_metrics(
+        noise_power=1.0,
+        clean_power=101.0,
+        total_power=100.0,
+    )
+
+    assert metrics["snr_db"] == pytest.approx(20.0)
+    assert metrics["sinr_db"] is None
 
 
 @pytest.mark.parametrize(

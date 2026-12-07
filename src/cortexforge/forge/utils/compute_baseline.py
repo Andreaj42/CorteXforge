@@ -7,6 +7,9 @@ SC16_DTYPE = np.dtype("<i2")
 SC16_SCALE = 32768.0
 SC16_BYTES_PER_SAMPLE = 4
 
+DEFAULT_FFT_SIZE = 4096
+MIN_MEASUREMENT_SAMPLES = 4 * DEFAULT_FFT_SIZE
+
 
 def _sc16_to_complex64(raw):
     """
@@ -70,7 +73,7 @@ def measure_band_power(
     center_frequency,
     freq_low,
     freq_high,
-    fft_size=16384,
+    fft_size=DEFAULT_FFT_SIZE,
 ):
     """
     Measure average IQ power contained between freq_low and freq_high.
@@ -227,4 +230,27 @@ def compute_baseline(path, sample_rate, skip=0.5, win_size=1.0):
         "power_dbfs": stats["power_dbfs"],
         "bandwidth_hz": float(sample_rate),
         "noise_psd": noise_psd,
+    }
+
+
+def compute_signal_metrics(noise_power, clean_power, total_power):
+    signal_power = clean_power - noise_power
+    interference_power = total_power - clean_power
+
+    snr_db = None
+    sinr_db = None
+
+    if signal_power > 0 and noise_power > 0:
+        snr_db = 10.0 * math.log10(signal_power / noise_power)
+
+        if interference_power >= 0:
+            sinr_db = 10.0 * math.log10(
+                signal_power / (noise_power + interference_power)
+            )
+
+    return {
+        "signal_power": signal_power,
+        "interference_power": interference_power,
+        "snr_db": snr_db,
+        "sinr_db": sinr_db,
     }

@@ -1,0 +1,78 @@
+def theoretical_bandwidth_hz(ev):
+    modulation = ev["modulation"].upper()
+    symbol_rate = float(ev["symbol_rate"])
+    rolloff = float(ev["roll_off"])
+
+    # Default occupied RF bandwidth.
+    bw = (1.0 + rolloff) * symbol_rate
+
+    if modulation in {"AM-SSB", "AM-SSB-WC", "AM-SSB-SC"}:
+        return 0.5 * bw
+    # Règle de Carson
+    if modulation == "FM":
+        sample_rate = float(ev["sample_rate_sps"])
+        freq_dev_hz = min(symbol_rate * 0.25, sample_rate * 0.20)
+        message_bw = 0.5 * bw
+        return 2.0 * (freq_dev_hz + message_bw)
+
+    return bw
+
+
+def frequency_bounds(ev):
+    bandwidth = theoretical_bandwidth_hz(ev)
+    frequency = ev["tx_frequency"]
+
+    if ev["modulation"].upper() in {
+        "AM-SSB",
+        "AM-SSB-WC",
+        "AM-SSB-SC",
+    }:
+        return frequency, frequency + bandwidth
+
+    return (
+        frequency - bandwidth / 2,
+        frequency + bandwidth / 2,
+    )
+
+
+def isolated_intervals(target_idx, regions):
+    start, end, f_low, f_high = regions[target_idx]
+
+    occupied = []
+
+    for idx, (other_start, other_end, other_low, other_high) in enumerate(regions):
+        if idx == target_idx:
+            continue
+
+        if other_high <= f_low or other_low >= f_high:
+            continue
+
+        overlap_start = max(start, other_start)
+        overlap_end = min(end, other_end)
+
+        if overlap_start < overlap_end:
+            occupied.append((overlap_start, overlap_end))
+
+    intervals = []
+    cursor = start
+
+    for overlap_start, overlap_end in sorted(occupied):
+        if overlap_start > cursor:
+            intervals.append((cursor, overlap_start))
+
+        cursor = max(cursor, overlap_end)
+
+    if cursor < end:
+        intervals.append((cursor, end))
+
+    return intervals
+
+
+def longest_isolated_interval(target_idx, regions):
+    intervals = isolated_intervals(target_idx, regions)
+
+    return max(
+        intervals,
+        key=lambda interval: interval[1] - interval[0],
+        default=None,
+    )
