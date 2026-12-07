@@ -1,10 +1,32 @@
 import numpy as np
 import pytest
 
+from cortexforge.defaults import DEFAULT_FFT_SIZE
 from cortexforge.forge.utils.compute_baseline import (
     compute_signal_metrics,
     measure_band_power,
 )
+
+
+def test_incomplete_measurement_window(tmp_path):
+    path = tmp_path / "test.sigmf-data"
+
+    iq = np.zeros(2 * DEFAULT_FFT_SIZE, dtype="<i2")
+    iq.tofile(path)
+
+    with pytest.raises(
+        ValueError,
+        match="Incomplete IQ measurement window",
+    ):
+        measure_band_power(
+            path=path,
+            sample_start=0,
+            sample_count=2 * DEFAULT_FFT_SIZE,
+            sample_rate=10e6,
+            center_frequency=2.45e9,
+            freq_low=2.449e9,
+            freq_high=2.451e9,
+        )
 
 
 def test_isolated_signal_metrics():

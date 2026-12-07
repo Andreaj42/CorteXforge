@@ -1,7 +1,12 @@
 import pandas as pd
 import pytest
 
+from cortexforge.defaults import MIN_MEASUREMENT_SAMPLES
 from cortexforge.planner.generators.experiment_scenario import ExperimentScenario
+from cortexforge.time_frequency import (
+    longest_isolated_interval,
+    time_frequency_region,
+)
 
 
 def make_scenario(duration=30):
@@ -40,6 +45,104 @@ def test_only_requested_parameter_values_are_used():
     assert set(df["amplitude"]) <= {0.3, 0.6, 0.9}
     assert set(df["symbol_rate"]) <= {500_000, 1_000_000}
     assert set(df["roll_off"]) <= {0.1, 0.35}
+
+
+def test_overlapping_signals_have_isolated_intervals():
+    scenario = make_scenario(duration=5)
+
+    df = scenario.generate_table(
+        n_signals=100,
+        allow_overlap=True,
+        seed=42,
+    )
+
+    regions = [
+        time_frequency_region(
+            {
+                **row,
+                "start_time_s": row["start_time"],
+            },
+            scenario.rx_sample_rate,
+        )
+        for row in df.to_dict("records")
+    ]
+
+    for idx in range(len(regions)):
+        interval = longest_isolated_interval(idx, regions)
+
+        assert interval is not None
+
+        start, end = interval
+
+        assert end - start >= MIN_MEASUREMENT_SAMPLES
+
+
+def test_overlapping_timeline_contains_overlaps():
+    scenario = make_scenario(duration=5)
+
+    df = scenario.generate_table(
+        n_signals=100,
+        allow_overlap=True,
+        seed=42,
+    )
+
+    starts = df["start_time"].to_numpy()
+    ends = starts + df["duration_s"].to_numpy()
+
+    assert (starts[1:] < ends[:-1]).any()
+
+
+def test_burst_duration_too_short():
+    with pytest.raises(
+        ValueError,
+        match="Minimum burst duration",
+    ):
+        ExperimentScenario(
+            tx_nodes=["mnode1"],
+            duration=30,
+            rx_sample_rate=5_000_000,
+            modulations=["BPSK"],
+            amplitudes=[0.6],
+            symbol_rates=[500_000],
+            roll_offs=[0.35],
+            burst_duration_range_s=(0.001, 0.002),
+        )
+
+
+def test_overlapping_timeline_is_reproducible():
+    a = make_scenario(duration=5).generate_table(
+        n_signals=100,
+        allow_overlap=True,
+        seed=42,
+    )
+
+    b = make_scenario(duration=5).generate_table(
+        n_signals=100,
+        allow_overlap=True,
+        seed=42,
+    )
+
+    pd.testing.assert_frame_equal(a, b)
+
+
+def test_no_collision_on_same_transmitter():
+    scenario = make_scenario(duration=5)
+
+    df = scenario.generate_table(
+        n_signals=100,
+        allow_overlap=True,
+        seed=42,
+    )
+
+    for _, signals in df.groupby("radio"):
+        signals = signals.sort_values("start_time")
+
+        starts = signals["start_time"].to_numpy()
+        ends = starts + signals["duration_s"].to_numpy()
+
+        gaps = starts[1:] - ends[:-1]
+
+        assert (gaps >= scenario.min_burst_gap_s - 1e-9).all()
 
 
 def test_same_seed_is_reproducible():

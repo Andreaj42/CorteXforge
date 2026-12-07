@@ -2,13 +2,12 @@ import math
 
 import numpy as np
 
+from cortexforge.defaults import DEFAULT_FFT_SIZE
+
 MIN_LINEAR_POWER = np.finfo(np.float32).tiny
 SC16_DTYPE = np.dtype("<i2")
 SC16_SCALE = 32768.0
 SC16_BYTES_PER_SAMPLE = 4
-
-DEFAULT_FFT_SIZE = 4096
-MIN_MEASUREMENT_SAMPLES = 4 * DEFAULT_FFT_SIZE
 
 
 def _sc16_to_complex64(raw):
@@ -131,7 +130,7 @@ def measure_band_power(
             )
 
             if raw.size < 2 * fft_size:
-                break
+                raise ValueError("Incomplete IQ measurement window")
 
             z = _sc16_to_complex64(raw)
 

@@ -3,12 +3,18 @@ from collections.abc import Sequence
 
 import pandas as pd
 
+from cortexforge.defaults import MIN_MEASUREMENT_SAMPLES
 from cortexforge.modulations import SUPPORTED_MODULATIONS, normalize_modulations
 from cortexforge.planner.defaults import (
     DEFAULT_BURST_DURATION_RANGE_S,
     DEFAULT_MIN_BURST_GAP_S,
     DEFAULT_TX_SAMPLE_RATE,
     DEFAULT_WARMUP_TIME_S,
+)
+from cortexforge.time_frequency import (
+    longest_isolated_interval,
+    regions_overlap,
+    time_frequency_region,
 )
 
 
@@ -18,10 +24,11 @@ class ExperimentScenario:
 
     Constraints:
     - Signals start no earlier than warmup_time.
-    - Signals must end before or at the total experiment duration.
-    - Non-overlapping signals are separated by min_burst_gap_s.
-    - Signal parameters are independently sampled from discrete candidate sets.
-    - The receiver configuration is fixed for the whole experiment.
+    - Signals end within the experiment duration.
+    - Bursts from the same transmitter cannot overlap.
+    - Each signal has a sufficiently long isolated interval.
+    - Signal parameters are sampled independently of their placement.
+    - The receiver configuration is fixed throughout the experiment.
     """
 
     def __init__(
@@ -36,26 +43,23 @@ class ExperimentScenario:
         warmup_time: float = DEFAULT_WARMUP_TIME_S,
         tx_sample_rate: int = DEFAULT_TX_SAMPLE_RATE,
         min_burst_gap_s: float = DEFAULT_MIN_BURST_GAP_S,
+        burst_duration_range_s: tuple[float, float] = (DEFAULT_BURST_DURATION_RANGE_S),
     ):
         if not tx_nodes:
             raise ValueError("At least one transmitter node must be provided.")
-
         if len(set(tx_nodes)) != len(tx_nodes):
             raise ValueError("Transmitter nodes must be unique.")
-
         self.tx_nodes = list(tx_nodes)
-
         if warmup_time >= duration:
             raise ValueError("warmup_time must be strictly less than total duration.")
-
         if min_burst_gap_s < 0:
             raise ValueError("min_burst_gap_s must be greater than or equal to 0.")
-
+        if rx_sample_rate <= 0:
+            raise ValueError("RX sample rate must be strictly positive.")
         self.duration = duration
         self.rx_sample_rate = rx_sample_rate
         self.warmup_time = warmup_time
         self.min_burst_gap_s = min_burst_gap_s
-
         selected_modulations = (
             SUPPORTED_MODULATIONS if modulations is None else modulations
         )
@@ -63,23 +67,26 @@ class ExperimentScenario:
         self.amplitudes = list(amplitudes)
         self.symbol_rates = list(symbol_rates)
         self.roll_offs = list(roll_offs)
-
         self.tx_sample_rate = tx_sample_rate
-
-        self.burst_duration_range_s = DEFAULT_BURST_DURATION_RANGE_S
-
+        min_duration, max_duration = burst_duration_range_s
+        if not 0 < min_duration <= max_duration:
+            raise ValueError("Invalid burst duration range.")
+        if max_duration > self.duration - self.warmup_time:
+            raise ValueError("Maximum burst duration exceeds the experiment window.")
+        if round(min_duration * self.rx_sample_rate) < MIN_MEASUREMENT_SAMPLES:
+            raise ValueError(
+                "Minimum burst duration is too short for received power estimation."
+            )
+        self.burst_duration_range_s = burst_duration_range_s
         self._validate_signal_parameters()
 
     def _validate_signal_parameters(self) -> None:
         if not self.amplitudes:
             raise ValueError("At least one amplitude must be provided.")
-
         if len(set(self.amplitudes)) != len(self.amplitudes):
             raise ValueError("Amplitude values must be unique.")
-
         if len(set(self.symbol_rates)) != len(self.symbol_rates):
             raise ValueError("Symbol-rate values must be unique.")
-
         if len(set(self.roll_offs)) != len(self.roll_offs):
             raise ValueError("Roll-off values must be unique.")
 
@@ -88,13 +95,10 @@ class ExperimentScenario:
                 raise ValueError(
                     f"Invalid amplitude {amplitude}: values must belong to (0, 1]."
                 )
-
         if not self.symbol_rates:
             raise ValueError("At least one symbol rate must be provided.")
-
         if not self.roll_offs:
             raise ValueError("At least one roll-off must be provided.")
-
         for symbol_rate in self.symbol_rates:
             if symbol_rate <= 0:
                 raise ValueError("Symbol rates must be strictly positive.")
@@ -189,41 +193,95 @@ class ExperimentScenario:
         end_b = start_b + duration_b
         return start_a < end_b + min_gap_s and start_b < end_a + min_gap_s
 
-    def _find_non_overlapping_start(
+    def _find_valid_start(
         self,
-        signal_duration: float,
-        scheduled_intervals: list[tuple],
-        rng: random.Random,
-        max_attempts: int = 1000,
-    ) -> float:
-        latest_start = self.duration - signal_duration
+        signal,
+        scheduled_signals,
+        scheduled_regions,
+        allow_overlap,
+        rng,
+        max_attempts=1000,
+    ):
+        duration = signal["duration_s"]
+        latest_start = self.duration - duration
+
         if latest_start < self.warmup_time:
-            raise ValueError(
-                "Signal duration is too large for the available experiment window."
-            )
+            raise ValueError("Signal duration exceeds the experiment window.")
 
         for _ in range(max_attempts):
-            candidate_start = round(rng.uniform(self.warmup_time, latest_start), 6)
-
-            has_overlap = any(
-                self._intervals_overlap(
-                    candidate_start,
-                    signal_duration,
-                    existing_start,
-                    existing_duration,
-                    self.min_burst_gap_s,
-                )
-                for existing_start, existing_duration in scheduled_intervals
+            start = round(
+                rng.uniform(self.warmup_time, latest_start),
+                6,
             )
 
-            if not has_overlap:
-                return candidate_start
+            if start < self.warmup_time:
+                continue
+
+            if start + duration > self.duration:
+                continue
+
+            # A transmitter cannot emit overlapping bursts.
+            collision = any(
+                self._intervals_overlap(
+                    start,
+                    duration,
+                    other["start_time"],
+                    other["duration_s"],
+                    self.min_burst_gap_s,
+                )
+                for other in scheduled_signals
+                if not allow_overlap or other["radio"] == signal["radio"]
+            )
+
+            if collision:
+                continue
+
+            event = {
+                **signal,
+                "start_time_s": start,
+            }
+
+            region = time_frequency_region(event, self.rx_sample_rate)
+
+            regions = [*scheduled_regions, region]
+
+            if not self._preserves_isolated_intervals(regions):
+                continue
+
+            return start, region
 
         raise RuntimeError(
-            "Unable to place a non-overlapping signal. "
-            "Try reducing n_signals, reducing signal durations, "
-            "reducing min_burst_gap_s, or increasing the experiment duration."
+            f"Unable to place signal {len(scheduled_signals) + 1} "
+            f"after {max_attempts} attempts. "
+            "Try reducing the number or duration of bursts, "
+            "or increasing the experiment duration."
         )
+
+    def _preserves_isolated_intervals(self, regions):
+        """Check that inserting the last region preserves isolated intervals."""
+        candidate_idx = len(regions) - 1
+        candidate = regions[candidate_idx]
+
+        affected_indices = [
+            idx
+            for idx, region in enumerate(regions[:-1])
+            if regions_overlap(candidate, region)
+        ]
+
+        affected_indices.append(candidate_idx)
+
+        for idx in affected_indices:
+            interval = longest_isolated_interval(idx, regions)
+
+            if interval is None:
+                return False
+
+            start, end = interval
+
+            if end - start < MIN_MEASUREMENT_SAMPLES:
+                return False
+
+        return True
 
     def generate_table(
         self,
@@ -238,8 +296,8 @@ class ExperimentScenario:
 
         Args:
             n_signals: Number of signals to generate.
-            allow_overlap: If False, generated signals will not overlap and will
-                keep at least min_burst_gap_s between bursts.
+            allow_overlap: Allow overlapping bursts from different transmitters,
+                provided that each signal retains a sufficiently long isolated interval.
             seed: Optional seed for reproducibility.
         """
         parameter_rng = random.Random(seed)
@@ -249,7 +307,7 @@ class ExperimentScenario:
         signal_parameters = self._sample_parameter_sequence(n_signals, parameter_rng)
 
         rows = []
-        scheduled_intervals = []
+        scheduled_regions = []
 
         for (
             signal_modulation,
@@ -259,38 +317,31 @@ class ExperimentScenario:
             signal_roll_off,
             signal_duration,
         ) in signal_parameters:
-            if allow_overlap:
-                signal_start_time = round(
-                    timing_rng.uniform(
-                        self.warmup_time,
-                        self.duration - signal_duration,
-                    ),
-                    6,
-                )
-            else:
-                signal_start_time = self._find_non_overlapping_start(
-                    signal_duration=signal_duration,
-                    scheduled_intervals=scheduled_intervals,
-                    rng=timing_rng,
-                )
+            signal = {
+                "radio": signal_node,
+                "duration_s": signal_duration,
+                "modulation": signal_modulation,
+                "amplitude": signal_amplitude,
+                "tx_gain": tx_gain,
+                "tx_frequency": tx_frequency,
+                "roll_off": signal_roll_off,
+                "symbol_rate": signal_symbol_rate,
+                "sample_rate_sps": self.tx_sample_rate,
+                "waveform_seed": waveform_rng.getrandbits(32),
+            }
 
-                scheduled_intervals.append((signal_start_time, signal_duration))
-
-            rows.append(
-                {
-                    "radio": signal_node,
-                    "start_time": signal_start_time,
-                    "duration_s": signal_duration,
-                    "modulation": signal_modulation,
-                    "amplitude": signal_amplitude,
-                    "tx_gain": tx_gain,
-                    "tx_frequency": tx_frequency,
-                    "roll_off": signal_roll_off,
-                    "symbol_rate": signal_symbol_rate,
-                    "sample_rate_sps": self.tx_sample_rate,
-                    "waveform_seed": waveform_rng.getrandbits(32),
-                }
+            start, region = self._find_valid_start(
+                signal=signal,
+                scheduled_signals=rows,
+                scheduled_regions=scheduled_regions,
+                allow_overlap=allow_overlap,
+                rng=timing_rng,
             )
+
+            signal["start_time"] = start
+
+            rows.append(signal)
+            scheduled_regions.append(region)
 
         df = pd.DataFrame(
             rows,

@@ -1,15 +1,18 @@
 import math
 
-from cortexforge.forge.utils.compute_baseline import (
+from cortexforge.defaults import (
     MIN_MEASUREMENT_SAMPLES,
+)
+from cortexforge.forge.utils.compute_baseline import (
     compute_signal_metrics,
     measure_band_power,
 )
 from cortexforge.forge.utils.node_identity import get_node_name
 from cortexforge.forge.utils.node_layout import distance
 from cortexforge.time_frequency import (
-    frequency_bounds,
     longest_isolated_interval,
+    observable_frequency_bounds,
+    time_frequency_region,
 )
 
 
@@ -27,10 +30,9 @@ def timeline_to_sigmf_annotations(
     ann = []
 
     for ev in events:
-        start = round(ev["start_time_s"] * rx_sample_rate)
-        count = round(ev["duration_s"] * rx_sample_rate)
+        start, end, f_low, f_high = time_frequency_region(ev, rx_sample_rate)
 
-        f_low, f_high = frequency_bounds(ev)
+        count = end - start
 
         annotation = {
             "core:sample_start": start,
@@ -81,8 +83,12 @@ def timeline_to_sigmf_annotations(
             continue
 
         try:
-            band_key = (f_low, f_high)
-
+            band_key = observable_frequency_bounds(
+                f_low,
+                f_high,
+                rx_center_frequency,
+                rx_sample_rate,
+            )
             if band_key not in baseline_cache:
                 baseline_cache[band_key] = measure_band_power(
                     rx_data_path,
@@ -109,6 +115,9 @@ def timeline_to_sigmf_annotations(
             annotation["cortexforge:rx_noise_power_dbfs"] = noise_stats["power_dbfs"]
 
             annotation["cortexforge:rx_total_power_dbfs"] = burst_stats["power_dbfs"]
+            annotation["cortexforge:measurement_sample_count"] = burst_stats[
+                "sample_count"
+            ]
 
             annotation["cortexforge:measurement_bandwidth_hz"] = burst_stats[
                 "bandwidth_hz"
@@ -167,6 +176,7 @@ def timeline_to_sigmf_annotations(
             annotation["cortexforge:clean_sample_start"] = clean_stats["sample_start"]
 
             annotation["cortexforge:clean_sample_count"] = clean_stats["sample_count"]
+            annotation["cortexforge:rx_clean_power_dbfs"] = clean_stats["power_dbfs"]
 
             annotation["cortexforge:snr_db"] = metrics["snr_db"]
             annotation["cortexforge:sinr_db"] = metrics["sinr_db"]

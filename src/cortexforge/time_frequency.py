@@ -1,3 +1,19 @@
+def regions_overlap(a, b):
+    return a[0] < b[1] and b[0] < a[1] and a[2] < b[3] and b[2] < a[3]
+
+
+def observable_frequency_bounds(
+    f_low,
+    f_high,
+    center_frequency,
+    sample_rate,
+):
+    rx_low = center_frequency - sample_rate / 2
+    rx_high = center_frequency + sample_rate / 2
+
+    return max(f_low, rx_low), min(f_high, rx_high)
+
+
 def theoretical_bandwidth_hz(ev):
     modulation = ev["modulation"].upper()
     symbol_rate = float(ev["symbol_rate"])
@@ -76,3 +92,12 @@ def longest_isolated_interval(target_idx, regions):
         key=lambda interval: interval[1] - interval[0],
         default=None,
     )
+
+
+def time_frequency_region(ev, sample_rate):
+    start = round(ev["start_time_s"] * sample_rate)
+    count = round(ev["duration_s"] * sample_rate)
+
+    f_low, f_high = frequency_bounds(ev)
+
+    return start, start + count, f_low, f_high

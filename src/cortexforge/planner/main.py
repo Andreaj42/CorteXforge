@@ -69,6 +69,7 @@ def run(args) -> None:
         symbol_rates=args.tx_symbol_rates,
         roll_offs=args.tx_roll_offs,
         amplitudes=args.tx_amplitudes,
+        burst_duration_range_s=tuple(args.burst_duration_range),
     )
     df = scenario.generate_table(
         n_signals=args.n_signals,

@@ -4,6 +4,7 @@ from argparse import Action, ArgumentDefaultsHelpFormatter, ArgumentParser, Name
 
 from cortexforge.modulations import normalize_modulation
 from cortexforge.planner.defaults import (
+    DEFAULT_BURST_DURATION_RANGE_S,
     DEFAULT_TX_AMPLITUDES,
     DEFAULT_TX_ROLL_OFFS,
     DEFAULT_TX_SYMBOL_RATES,
@@ -143,6 +144,14 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         nargs="+",
         default=list(DEFAULT_TX_ROLL_OFFS),
         help=("Discrete RRC roll-off factors. Example: --tx-roll-offs 0.1 0.35 0.5"),
+    )
+    parser.add_argument(
+        "--burst-duration-range",
+        type=float,
+        nargs=2,
+        default=DEFAULT_BURST_DURATION_RANGE_S,
+        metavar=("MIN", "MAX"),
+        help="Minimum and maximum burst durations in seconds",
     )
     parser.add_argument(
         "--seed",
