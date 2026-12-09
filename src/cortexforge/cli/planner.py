@@ -212,12 +212,25 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         action="store_true",
         help="Allow partially observed emissions",
     )
-
     parser.add_argument(
         "--min-visibility-ratio",
         type=float,
         default=0.2,
         help="Minimum observable fraction of the nominal bandwidth",
+    )
+    parser.add_argument(
+        "--overlap-probability",
+        type=float,
+        default=0.0,
+        help="Probability of attempting an intentional time-frequency overlap",
+    )
+    parser.add_argument(
+        "--temporal-overlap-range",
+        type=float,
+        nargs=2,
+        default=(0.2, 0.8),
+        metavar=("MIN", "MAX"),
+        help="Target temporal overlap fraction relative to the shorter burst",
     )
     return parser
 

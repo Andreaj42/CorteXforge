@@ -5,6 +5,7 @@ from cortexforge.defaults import MIN_MEASUREMENT_SAMPLES
 from cortexforge.planner.generators.experiment_scenario import ExperimentScenario
 from cortexforge.time_frequency import (
     longest_isolated_interval,
+    regions_overlap,
     time_frequency_region,
 )
 
@@ -78,18 +79,41 @@ def test_overlapping_signals_have_isolated_intervals():
 
 
 def test_overlapping_timeline_contains_overlaps():
-    scenario = make_scenario(duration=5)
+    scenario = make_scenario(duration=30)
 
-    df = scenario.generate_table(
+    def count_overlaps(df):
+        regions = [
+            time_frequency_region(
+                {
+                    **row,
+                    "start_time_s": row["start_time"],
+                },
+                scenario.rx_sample_rate,
+            )
+            for row in df.to_dict("records")
+        ]
+
+        return sum(
+            regions_overlap(a, b)
+            for i, a in enumerate(regions)
+            for b in regions[i + 1 :]
+        )
+
+    random_df = scenario.generate_table(
         n_signals=100,
         allow_overlap=True,
         seed=42,
     )
 
-    starts = df["start_time"].to_numpy()
-    ends = starts + df["duration_s"].to_numpy()
+    scenario.overlap_probability = 1.0
 
-    assert (starts[1:] < ends[:-1]).any()
+    intentional_df = scenario.generate_table(
+        n_signals=100,
+        allow_overlap=True,
+        seed=42,
+    )
+
+    assert count_overlaps(intentional_df) > count_overlaps(random_df)
 
 
 def test_partial_observation():

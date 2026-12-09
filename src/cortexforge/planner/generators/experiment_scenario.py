@@ -14,6 +14,7 @@ from cortexforge.planner.defaults import (
 )
 from cortexforge.time_frequency import (
     fits_frequency_band,
+    frequency_bounds,
     longest_isolated_interval,
     regions_overlap,
     spectral_visibility,
@@ -50,6 +51,8 @@ class ExperimentScenario:
         rx_center_frequency: int = 2_450_000_000,
         allow_partial_observation: bool = False,
         min_visibility_ratio: float = 0.2,
+        overlap_probability: float = 0.0,
+        temporal_overlap_range: tuple[float, float] = (0.2, 0.8),
     ):
         if not tx_nodes:
             raise ValueError("At least one transmitter node must be provided.")
@@ -84,9 +87,15 @@ class ExperimentScenario:
             raise ValueError("Maximum burst duration exceeds the experiment window.")
         if not 0 < min_visibility_ratio <= 1:
             raise ValueError("Minimum visibility ratio must belong to (0, 1].")
-
         self.allow_partial_observation = allow_partial_observation
         self.min_visibility_ratio = min_visibility_ratio
+        if not 0 <= overlap_probability <= 1:
+            raise ValueError("Overlap probability must belong to [0, 1].")
+        min_overlap, max_overlap = temporal_overlap_range
+        if not 0 < min_overlap <= max_overlap < 1:
+            raise ValueError("Invalid temporal overlap range.")
+        self.overlap_probability = overlap_probability
+        self.temporal_overlap_range = temporal_overlap_range
         if round(min_duration * self.rx_sample_rate) < MIN_MEASUREMENT_SAMPLES:
             raise ValueError(
                 "Minimum burst duration is too short for received power estimation."
@@ -231,6 +240,38 @@ class ExperimentScenario:
 
         return normalize_modulations(modulations)
 
+    def _overlap_candidates(self, signal, scheduled_signals):
+        f_low, f_high = frequency_bounds(signal)
+        min_overlap, max_overlap = self.temporal_overlap_range
+
+        min_clean_duration = MIN_MEASUREMENT_SAMPLES / self.rx_sample_rate
+
+        candidates = []
+
+        for other in scheduled_signals:
+            if other["radio"] == signal["radio"]:
+                continue
+
+            other_low, other_high = frequency_bounds(other)
+
+            if other_high <= f_low or other_low >= f_high:
+                continue
+
+            shortest_duration = min(
+                signal["duration_s"],
+                other["duration_s"],
+            )
+
+            max_ratio = min(
+                max_overlap,
+                1.0 - min_clean_duration / shortest_duration,
+            )
+
+            if max_ratio >= min_overlap:
+                candidates.append((other, max_ratio))
+
+        return candidates
+
     @staticmethod
     def _intervals_overlap(
         start_a: float,
@@ -258,11 +299,40 @@ class ExperimentScenario:
         if latest_start < self.warmup_time:
             raise ValueError("Signal duration exceeds the experiment window.")
 
-        for _ in range(max_attempts):
-            start = round(
-                rng.uniform(self.warmup_time, latest_start),
-                6,
-            )
+        candidates = []
+
+        if (
+            allow_overlap
+            and self.overlap_probability > 0
+            and rng.random() < self.overlap_probability
+        ):
+            candidates = self._overlap_candidates(signal, scheduled_signals)
+
+        overlap_attempts = min(100, max_attempts // 2)
+
+        for attempt in range(max_attempts):
+            if candidates and attempt < overlap_attempts:
+                other, max_ratio = rng.choice(candidates)
+
+                ratio = rng.uniform(
+                    self.temporal_overlap_range[0],
+                    max_ratio,
+                )
+
+                overlap_duration = ratio * min(
+                    duration,
+                    other["duration_s"],
+                )
+
+                if rng.random() < 0.5:
+                    start = other["start_time"] - duration + overlap_duration
+                else:
+                    start = other["start_time"] + other["duration_s"] - overlap_duration
+
+            else:
+                start = rng.uniform(self.warmup_time, latest_start)
+
+            start = round(start, 6)
 
             if start < self.warmup_time:
                 continue
@@ -270,7 +340,6 @@ class ExperimentScenario:
             if start + duration > self.duration:
                 continue
 
-            # A transmitter cannot emit overlapping bursts.
             collision = any(
                 self._intervals_overlap(
                     start,
@@ -352,6 +421,8 @@ class ExperimentScenario:
                 provided that each signal retains a sufficiently long isolated interval.
             seed: Optional seed for reproducibility.
         """
+        if self.overlap_probability > 0 and not allow_overlap:
+            raise ValueError("Intentional overlaps require allow_overlap=True.")
         if tx_center_frequency is None:
             tx_center_frequency = tx_frequency
 

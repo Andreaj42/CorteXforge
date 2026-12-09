@@ -75,6 +75,8 @@ def run(args) -> None:
         rx_center_frequency=args.rx_frequency,
         allow_partial_observation=args.allow_partial_observation,
         min_visibility_ratio=args.min_visibility_ratio,
+        overlap_probability=args.overlap_probability,
+        temporal_overlap_range=tuple(args.temporal_overlap_range),
     )
     df = scenario.generate_table(
         n_signals=args.n_signals,
