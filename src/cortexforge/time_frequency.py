@@ -51,6 +51,16 @@ def frequency_bounds(ev):
     )
 
 
+def fits_frequency_band(ev, center_frequency, sample_rate):
+    """Check whether an emission fits within a sampling band."""
+    f_low, f_high = frequency_bounds(ev)
+
+    band_low = center_frequency - sample_rate / 2
+    band_high = center_frequency + sample_rate / 2
+
+    return band_low <= f_low and f_high <= band_high
+
+
 def isolated_intervals(target_idx, regions):
     start, end, f_low, f_high = regions[target_idx]
 

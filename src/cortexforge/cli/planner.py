@@ -7,6 +7,7 @@ from cortexforge.planner.defaults import (
     DEFAULT_BURST_DURATION_RANGE_S,
     DEFAULT_TX_AMPLITUDES,
     DEFAULT_TX_ROLL_OFFS,
+    DEFAULT_TX_SAMPLE_RATE,
     DEFAULT_TX_SYMBOL_RATES,
 )
 
@@ -55,6 +56,29 @@ class _ModulationAction(Action):
         setattr(namespace, self.dest, modulations)
 
 
+def resolve_tx_frequencies(args):
+    legacy_frequency = args.tx_frequency
+    center_frequency = args.tx_center_frequency
+    frequencies = args.tx_frequencies
+
+    if legacy_frequency is not None:
+        if center_frequency is not None or frequencies is not None:
+            raise ValueError(
+                "--tx-frequency cannot be combined with "
+                "--tx-center-frequency or --tx-frequencies."
+            )
+
+        return legacy_frequency, [legacy_frequency]
+
+    if center_frequency is None:
+        center_frequency = 2_450_000_000
+
+    if frequencies is None:
+        frequencies = [center_frequency]
+
+    return center_frequency, frequencies
+
+
 def configure_parser(parser: ArgumentParser) -> ArgumentParser:
     """Attach planner-specific arguments to an existing parser."""
     parser.add_argument(
@@ -95,7 +119,31 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
     )
     parser.add_argument("--tx-gain", type=int, default=30, help="Transmitter gain")
     parser.add_argument(
-        "--tx-frequency", type=int, default=2450000000, help="Transmitter frequency"
+        "--tx-frequency",
+        type=int,
+        default=None,
+        help="Single TX carrier frequency (legacy option)",
+    )
+    parser.add_argument(
+        "--tx-center-frequency",
+        type=int,
+        default=None,
+        help="Transmitter hardware center frequency (Hz)",
+    )
+    parser.add_argument(
+        "--tx-frequencies",
+        action=_NumericListAction,
+        numeric_type=int,
+        nargs="+",
+        default=None,
+        help="Candidate burst carrier frequencies (Hz)",
+    )
+
+    parser.add_argument(
+        "--tx-sample-rate",
+        type=int,
+        default=DEFAULT_TX_SAMPLE_RATE,
+        help="Transmitter sample rate (samples/s)",
     )
     parser.add_argument(
         "--overlapping",

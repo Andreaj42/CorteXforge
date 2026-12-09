@@ -1,6 +1,8 @@
 import time
 from logging import getLogger
 
+import numpy as np
+
 from cortexforge.forge.radio.tx_burst import TxTimeline
 from cortexforge.forge.radio.waveforms import make_burst
 from cortexforge.forge.utils.load_timeline import load_timeline
@@ -11,6 +13,7 @@ from cortexforge.forge.utils.uhd_time import (
     CAPTURE_START_UHD_S,
     arm_time_reset_next_pps,
 )
+from cortexforge.time_frequency import fits_frequency_band
 
 logger = getLogger(__name__)
 
@@ -24,18 +27,39 @@ def main(args):
         logger.warning("No TX events found for node %s.", node_name)
         return
 
-    # Prepare I/Q burst
+    sample_rates = {ev["sample_rate_sps"] for ev in timeline}
+
+    if len(sample_rates) != 1:
+        raise ValueError("All bursts on a transmitter must use the same sample rate.")
+
+    sample_rate = sample_rates.pop()
+    center_frequency = args.frequency
+
+    # Prepare I/Q bursts
     events_with_iq = []
+
     for ev in timeline:
+        if not fits_frequency_band(ev, center_frequency, sample_rate):
+            raise ValueError(
+                f"Emission at {ev['tx_frequency']} Hz exceeds the TX baseband."
+            )
+
         iq = make_burst(
             modulation=ev["modulation"],
-            sample_rate=ev["sample_rate_sps"],
+            sample_rate=sample_rate,
             symbol_rate=ev["symbol_rate"],
             duration_s=ev["duration_s"],
             rolloff=ev["roll_off"],
             amplitude=ev["amplitude"],
             seed=ev["waveform_seed"],
-        ).astype("complex64")
+        ).astype(np.complex64)
+
+        frequency_offset = ev["tx_frequency"] - center_frequency
+
+        if frequency_offset != 0:
+            t = np.arange(len(iq)) / sample_rate
+
+            iq *= np.exp(2j * np.pi * frequency_offset * t).astype(np.complex64)
 
         ev2 = dict(ev)
         ev2["iq"] = iq
@@ -44,13 +68,14 @@ def main(args):
         logger.info(
             f"event start={ev['start_time_s']} dur={ev['duration_s']} "
             f"modulation={ev['modulation']} symbol_rate={ev['symbol_rate']} "
-            f"roll_off={ev['roll_off']} amplitude={ev['amplitude']}"
+            f"roll_off={ev['roll_off']} amplitude={ev['amplitude']} "
+            f"frequency={ev['tx_frequency']} offset={frequency_offset}"
         )
 
     tb = TxTimeline(
         usrp_args="ignore-cal-file=1",
-        rate=events_with_iq[0]["sample_rate_sps"],
-        center_freq=args.frequency,
+        rate=sample_rate,
+        center_freq=center_frequency,
         gain=args.gain,
         events_with_iq=events_with_iq,
         time_offset_s=CAPTURE_START_UHD_S,

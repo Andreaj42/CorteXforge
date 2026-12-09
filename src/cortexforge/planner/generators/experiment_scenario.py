@@ -1,5 +1,6 @@
 import random
 from collections.abc import Sequence
+from itertools import product
 
 import pandas as pd
 
@@ -12,6 +13,7 @@ from cortexforge.planner.defaults import (
     DEFAULT_WARMUP_TIME_S,
 )
 from cortexforge.time_frequency import (
+    fits_frequency_band,
     longest_isolated_interval,
     regions_overlap,
     time_frequency_region,
@@ -44,6 +46,7 @@ class ExperimentScenario:
         tx_sample_rate: int = DEFAULT_TX_SAMPLE_RATE,
         min_burst_gap_s: float = DEFAULT_MIN_BURST_GAP_S,
         burst_duration_range_s: tuple[float, float] = (DEFAULT_BURST_DURATION_RANGE_S),
+        rx_center_frequency: int = 2_450_000_000,
     ):
         if not tx_nodes:
             raise ValueError("At least one transmitter node must be provided.")
@@ -58,6 +61,7 @@ class ExperimentScenario:
             raise ValueError("RX sample rate must be strictly positive.")
         self.duration = duration
         self.rx_sample_rate = rx_sample_rate
+        self.rx_center_frequency = rx_center_frequency
         self.warmup_time = warmup_time
         self.min_burst_gap_s = min_burst_gap_s
         selected_modulations = (
@@ -67,6 +71,8 @@ class ExperimentScenario:
         self.amplitudes = list(amplitudes)
         self.symbol_rates = list(symbol_rates)
         self.roll_offs = list(roll_offs)
+        if tx_sample_rate <= 0:
+            raise ValueError("TX sample rate must be strictly positive.")
         self.tx_sample_rate = tx_sample_rate
         min_duration, max_duration = burst_duration_range_s
         if not 0 < min_duration <= max_duration:
@@ -126,17 +132,45 @@ class ExperimentScenario:
             if not 0.0 <= roll_off <= 1.0:
                 raise ValueError("Roll-off values must belong to [0, 1].")
 
-        for symbol_rate in self.symbol_rates:
-            for roll_off in self.roll_offs:
-                nominal_bandwidth = (1.0 + roll_off) * symbol_rate
+    def _validate_frequencies(self, frequencies, tx_center_frequency):
+        if not frequencies:
+            raise ValueError("At least one TX frequency must be provided.")
 
-                if nominal_bandwidth >= self.rx_sample_rate:
-                    raise ValueError(
-                        f"Rs={symbol_rate} and alpha={roll_off} "
-                        f"give B={nominal_bandwidth:.0f} Hz, "
-                        f"which does not fit inside "
-                        f"RX Fs={self.rx_sample_rate} Hz."
-                    )
+        if len(set(frequencies)) != len(frequencies):
+            raise ValueError("TX frequencies must be unique.")
+
+        if tx_center_frequency <= 0 or any(f <= 0 for f in frequencies):
+            raise ValueError("TX frequencies must be strictly positive.")
+
+        for modulation, symbol_rate, roll_off, frequency in product(
+            self.modulations,
+            self.symbol_rates,
+            self.roll_offs,
+            frequencies,
+        ):
+            ev = {
+                "modulation": modulation,
+                "symbol_rate": symbol_rate,
+                "roll_off": roll_off,
+                "tx_frequency": frequency,
+                "sample_rate_sps": self.tx_sample_rate,
+            }
+
+            if not fits_frequency_band(ev, tx_center_frequency, self.tx_sample_rate):
+                raise ValueError(
+                    f"{modulation} at {frequency} Hz "
+                    f"with Rs={symbol_rate} and alpha={roll_off} "
+                    "exceeds the TX baseband."
+                )
+
+            if not fits_frequency_band(
+                ev, self.rx_center_frequency, self.rx_sample_rate
+            ):
+                raise ValueError(
+                    f"{modulation} at {frequency} Hz "
+                    f"with Rs={symbol_rate} and alpha={roll_off} "
+                    "exceeds the RX observation band."
+                )
 
     def _sample_parameter_sequence(
         self,
@@ -290,6 +324,8 @@ class ExperimentScenario:
         tx_frequency: int = 2450000000,
         allow_overlap: bool = False,
         seed: int | None = None,
+        tx_center_frequency: int | None = None,
+        tx_frequencies: Sequence[int] | None = None,
     ) -> pd.DataFrame:
         """
         Generate a pandas DataFrame with the experiment timeline.
@@ -300,9 +336,18 @@ class ExperimentScenario:
                 provided that each signal retains a sufficiently long isolated interval.
             seed: Optional seed for reproducibility.
         """
+        if tx_center_frequency is None:
+            tx_center_frequency = tx_frequency
+
+        frequencies = (
+            [tx_center_frequency] if tx_frequencies is None else list(tx_frequencies)
+        )
+
+        self._validate_frequencies(frequencies, tx_center_frequency)
         parameter_rng = random.Random(seed)
         timing_rng = random.Random(None if seed is None else seed + 1)
         waveform_rng = random.Random(None if seed is None else seed + 2)
+        frequency_rng = random.Random(None if seed is None else seed + 3)
 
         signal_parameters = self._sample_parameter_sequence(n_signals, parameter_rng)
 
@@ -323,7 +368,7 @@ class ExperimentScenario:
                 "modulation": signal_modulation,
                 "amplitude": signal_amplitude,
                 "tx_gain": tx_gain,
-                "tx_frequency": tx_frequency,
+                "tx_frequency": frequency_rng.choice(frequencies),
                 "roll_off": signal_roll_off,
                 "symbol_rate": signal_symbol_rate,
                 "sample_rate_sps": self.tx_sample_rate,

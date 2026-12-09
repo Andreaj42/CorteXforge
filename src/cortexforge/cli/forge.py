@@ -55,7 +55,10 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         "--sync-node", type=str, required=True, help="Select the synchronization node"
     )
     tx.add_argument(
-        "--frequency", type=int, required=True, help="Transmitter center frequency (Hz)"
+        "--frequency",
+        type=int,
+        required=True,
+        help="Transmitter hardware center frequency (Hz)",
     )
     tx.add_argument("--gain", type=int, required=True, help="Transmitter gain (dB)")
     return parser
