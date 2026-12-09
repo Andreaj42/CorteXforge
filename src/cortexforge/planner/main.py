@@ -73,6 +73,8 @@ def run(args) -> None:
         burst_duration_range_s=tuple(args.burst_duration_range),
         tx_sample_rate=args.tx_sample_rate,
         rx_center_frequency=args.rx_frequency,
+        allow_partial_observation=args.allow_partial_observation,
+        min_visibility_ratio=args.min_visibility_ratio,
     )
     df = scenario.generate_table(
         n_signals=args.n_signals,

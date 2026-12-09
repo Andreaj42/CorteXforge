@@ -92,6 +92,40 @@ def test_overlapping_timeline_contains_overlaps():
     assert (starts[1:] < ends[:-1]).any()
 
 
+def test_partial_observation():
+    parameters = {
+        "tx_nodes": ["mnode1"],
+        "duration": 30,
+        "rx_sample_rate": 4_000_000,
+        "modulations": ["QPSK"],
+        "amplitudes": [0.6],
+        "symbol_rates": [1_000_000],
+        "roll_offs": [0.5],
+    }
+
+    generation = {
+        "n_signals": 10,
+        "tx_center_frequency": 2_450_000_000,
+        "tx_frequencies": [2_452_000_000],
+        "seed": 42,
+    }
+
+    scenario = ExperimentScenario(**parameters)
+
+    with pytest.raises(ValueError, match="spectral visibility"):
+        scenario.generate_table(**generation)
+
+    scenario = ExperimentScenario(
+        **parameters,
+        allow_partial_observation=True,
+    )
+
+    df = scenario.generate_table(**generation)
+
+    assert len(df) == 10
+    assert (df["tx_frequency"] == 2_452_000_000).all()
+
+
 def test_burst_duration_too_short():
     with pytest.raises(
         ValueError,

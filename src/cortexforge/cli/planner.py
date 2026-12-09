@@ -207,6 +207,18 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         default=42,
         help="Random seed for reproducibility",
     )
+    parser.add_argument(
+        "--allow-partial-observation",
+        action="store_true",
+        help="Allow partially observed emissions",
+    )
+
+    parser.add_argument(
+        "--min-visibility-ratio",
+        type=float,
+        default=0.2,
+        help="Minimum observable fraction of the nominal bandwidth",
+    )
     return parser
 
 

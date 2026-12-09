@@ -61,6 +61,17 @@ def fits_frequency_band(ev, center_frequency, sample_rate):
     return band_low <= f_low and f_high <= band_high
 
 
+def spectral_visibility(ev, center_frequency, sample_rate):
+    """Return the observable fraction of the nominal bandwidth."""
+    f_low, f_high = frequency_bounds(ev)
+
+    obs_low, obs_high = observable_frequency_bounds(
+        f_low, f_high, center_frequency, sample_rate
+    )
+
+    return max(0.0, obs_high - obs_low) / (f_high - f_low)
+
+
 def isolated_intervals(target_idx, regions):
     start, end, f_low, f_high = regions[target_idx]
 

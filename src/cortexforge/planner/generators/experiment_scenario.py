@@ -16,6 +16,7 @@ from cortexforge.time_frequency import (
     fits_frequency_band,
     longest_isolated_interval,
     regions_overlap,
+    spectral_visibility,
     time_frequency_region,
 )
 
@@ -47,6 +48,8 @@ class ExperimentScenario:
         min_burst_gap_s: float = DEFAULT_MIN_BURST_GAP_S,
         burst_duration_range_s: tuple[float, float] = (DEFAULT_BURST_DURATION_RANGE_S),
         rx_center_frequency: int = 2_450_000_000,
+        allow_partial_observation: bool = False,
+        min_visibility_ratio: float = 0.2,
     ):
         if not tx_nodes:
             raise ValueError("At least one transmitter node must be provided.")
@@ -79,6 +82,11 @@ class ExperimentScenario:
             raise ValueError("Invalid burst duration range.")
         if max_duration > self.duration - self.warmup_time:
             raise ValueError("Maximum burst duration exceeds the experiment window.")
+        if not 0 < min_visibility_ratio <= 1:
+            raise ValueError("Minimum visibility ratio must belong to (0, 1].")
+
+        self.allow_partial_observation = allow_partial_observation
+        self.min_visibility_ratio = min_visibility_ratio
         if round(min_duration * self.rx_sample_rate) < MIN_MEASUREMENT_SAMPLES:
             raise ValueError(
                 "Minimum burst duration is too short for received power estimation."
@@ -142,6 +150,10 @@ class ExperimentScenario:
         if tx_center_frequency <= 0 or any(f <= 0 for f in frequencies):
             raise ValueError("TX frequencies must be strictly positive.")
 
+        min_visibility = (
+            self.min_visibility_ratio if self.allow_partial_observation else 1.0
+        )
+
         for modulation, symbol_rate, roll_off, frequency in product(
             self.modulations,
             self.symbol_rates,
@@ -163,13 +175,17 @@ class ExperimentScenario:
                     "exceeds the TX baseband."
                 )
 
-            if not fits_frequency_band(
-                ev, self.rx_center_frequency, self.rx_sample_rate
-            ):
+            visibility = spectral_visibility(
+                ev,
+                self.rx_center_frequency,
+                self.rx_sample_rate,
+            )
+
+            if visibility < min_visibility:
                 raise ValueError(
                     f"{modulation} at {frequency} Hz "
                     f"with Rs={symbol_rate} and alpha={roll_off} "
-                    "exceeds the RX observation band."
+                    f"has insufficient spectral visibility ({visibility:.1%})."
                 )
 
     def _sample_parameter_sequence(
