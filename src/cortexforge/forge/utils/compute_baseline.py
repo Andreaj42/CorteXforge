@@ -2,6 +2,8 @@ import math
 
 import numpy as np
 
+from cortexforge.defaults import DEFAULT_FFT_SIZE
+
 MIN_LINEAR_POWER = np.finfo(np.float32).tiny
 SC16_DTYPE = np.dtype("<i2")
 SC16_SCALE = 32768.0
@@ -70,7 +72,7 @@ def measure_band_power(
     center_frequency,
     freq_low,
     freq_high,
-    fft_size=16384,
+    fft_size=DEFAULT_FFT_SIZE,
 ):
     """
     Measure average IQ power contained between freq_low and freq_high.
@@ -88,11 +90,14 @@ def measure_band_power(
 
     nyquist = float(sample_rate) / 2.0
 
-    if low_bb < -nyquist or high_bb > nyquist:
-        raise ValueError("requested frequency band lies outside RX bandwidth")
-
     if high_bb <= low_bb:
         raise ValueError("invalid frequency band")
+
+    low_bb = max(low_bb, -nyquist)
+    high_bb = min(high_bb, nyquist)
+
+    if high_bb <= low_bb:
+        raise ValueError("requested frequency band is outside RX bandwidth")
 
     # Frequencies represented by the complex FFT.
     frequencies = np.fft.fftfreq(
@@ -125,7 +130,7 @@ def measure_band_power(
             )
 
             if raw.size < 2 * fft_size:
-                break
+                raise ValueError("Incomplete IQ measurement window")
 
             z = _sc16_to_complex64(raw)
 
@@ -150,9 +155,9 @@ def measure_band_power(
     return {
         "sample_start": int(sample_start),
         "sample_count": len(band_powers) * fft_size,
-        "freq_low": float(freq_low),
-        "freq_high": float(freq_high),
-        "bandwidth_hz": float(freq_high - freq_low),
+        "freq_low": low_bb + center_frequency,
+        "freq_high": high_bb + center_frequency,
+        "bandwidth_hz": high_bb - low_bb,
         "mean_power": mean_power,
         "power_dbfs": _dbfs_from_mean_power(mean_power),
     }
@@ -224,4 +229,27 @@ def compute_baseline(path, sample_rate, skip=0.5, win_size=1.0):
         "power_dbfs": stats["power_dbfs"],
         "bandwidth_hz": float(sample_rate),
         "noise_psd": noise_psd,
+    }
+
+
+def compute_signal_metrics(noise_power, clean_power, total_power):
+    signal_power = clean_power - noise_power
+    interference_power = total_power - clean_power
+
+    snr_db = None
+    sinr_db = None
+
+    if signal_power > 0 and noise_power > 0:
+        snr_db = 10.0 * math.log10(signal_power / noise_power)
+
+        if interference_power >= 0:
+            sinr_db = 10.0 * math.log10(
+                signal_power / (noise_power + interference_power)
+            )
+
+    return {
+        "signal_power": signal_power,
+        "interference_power": interference_power,
+        "snr_db": snr_db,
+        "sinr_db": sinr_db,
     }

@@ -4,8 +4,10 @@ from argparse import Action, ArgumentDefaultsHelpFormatter, ArgumentParser, Name
 
 from cortexforge.modulations import normalize_modulation
 from cortexforge.planner.defaults import (
+    DEFAULT_BURST_DURATION_RANGE_S,
     DEFAULT_TX_AMPLITUDES,
     DEFAULT_TX_ROLL_OFFS,
+    DEFAULT_TX_SAMPLE_RATE,
     DEFAULT_TX_SYMBOL_RATES,
 )
 
@@ -54,6 +56,29 @@ class _ModulationAction(Action):
         setattr(namespace, self.dest, modulations)
 
 
+def resolve_tx_frequencies(args):
+    legacy_frequency = args.tx_frequency
+    center_frequency = args.tx_center_frequency
+    frequencies = args.tx_frequencies
+
+    if legacy_frequency is not None:
+        if center_frequency is not None or frequencies is not None:
+            raise ValueError(
+                "--tx-frequency cannot be combined with "
+                "--tx-center-frequency or --tx-frequencies."
+            )
+
+        return legacy_frequency, [legacy_frequency]
+
+    if center_frequency is None:
+        center_frequency = 2_450_000_000
+
+    if frequencies is None:
+        frequencies = [center_frequency]
+
+    return center_frequency, frequencies
+
+
 def configure_parser(parser: ArgumentParser) -> ArgumentParser:
     """Attach planner-specific arguments to an existing parser."""
     parser.add_argument(
@@ -94,7 +119,31 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
     )
     parser.add_argument("--tx-gain", type=int, default=30, help="Transmitter gain")
     parser.add_argument(
-        "--tx-frequency", type=int, default=2450000000, help="Transmitter frequency"
+        "--tx-frequency",
+        type=int,
+        default=None,
+        help="Single TX carrier frequency (legacy option)",
+    )
+    parser.add_argument(
+        "--tx-center-frequency",
+        type=int,
+        default=None,
+        help="Transmitter hardware center frequency (Hz)",
+    )
+    parser.add_argument(
+        "--tx-frequencies",
+        action=_NumericListAction,
+        numeric_type=int,
+        nargs="+",
+        default=None,
+        help="Candidate burst carrier frequencies (Hz)",
+    )
+
+    parser.add_argument(
+        "--tx-sample-rate",
+        type=int,
+        default=DEFAULT_TX_SAMPLE_RATE,
+        help="Transmitter sample rate (samples/s)",
     )
     parser.add_argument(
         "--overlapping",
@@ -145,10 +194,51 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         help=("Discrete RRC roll-off factors. Example: --tx-roll-offs 0.1 0.35 0.5"),
     )
     parser.add_argument(
+        "--burst-duration-range",
+        type=float,
+        nargs=2,
+        default=DEFAULT_BURST_DURATION_RANGE_S,
+        metavar=("MIN", "MAX"),
+        help="Minimum and maximum burst durations in seconds",
+    )
+    parser.add_argument(
         "--seed",
         type=int,
         default=42,
         help="Random seed for reproducibility",
+    )
+    parser.add_argument(
+        "--allow-partial-observation",
+        action="store_true",
+        help="Allow partially observed emissions",
+    )
+    parser.add_argument(
+        "--min-visibility-ratio",
+        type=float,
+        default=0.2,
+        help="Minimum observable fraction of the nominal bandwidth",
+    )
+    parser.add_argument(
+        "--overlap-probability",
+        type=float,
+        default=0.0,
+        help="Probability of attempting an intentional temporal overlap",
+    )
+    parser.add_argument(
+        "--temporal-overlap-range",
+        type=float,
+        nargs=2,
+        default=(0.2, 0.8),
+        metavar=("MIN", "MAX"),
+        help="Target temporal overlap fraction relative to the shorter burst",
+    )
+    parser.add_argument(
+        "--spectral-overlap-range",
+        type=float,
+        nargs=2,
+        default=None,
+        metavar=("MIN", "MAX"),
+        help="Target spectral overlap fraction relative to the narrower observable band",
     )
     return parser
 

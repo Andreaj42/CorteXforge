@@ -29,18 +29,15 @@ See [LICENSE](LICENSE) and [LICENSE-DATA.md](LICENSE-DATA.md) for the applicable
 
 ## Citation
 
-If you use CorteXforge or its datasets in your
-research, please cite:
+If you use CorteXforge or its datasets in your research, please cite:
 
 > A. Joly, L. S. Cardoso, and J.-M. Gorce, "CorteXforge: Scenario-Based RF Dataset Generation on Real Testbeds," arXiv:2610.26999, 2026.
 
 [Read the paper](https://arxiv.org/abs/2610.26999)
 
-For citation metadata and automatically generated
-BibTeX, see [CITATION.cff](CITATION.cff).
+For citation metadata and automatically generated BibTeX, see [CITATION.cff](CITATION.cff).
 
-When publishing results using a dataset, please
-also report its name and version.
+When publishing results using a dataset, please also report its name and version.
 
 
 ## Architecture
@@ -111,7 +108,7 @@ The scenario generator can be executed locally before  deployment in Slices/Cort
 
 
 ### 2. Forge (Experiment Execution)
-:warning: This part must be executed directly on the Slices/CorteXlab testbed !
+:warning: This part must be executed directly on the Slices/CorteXlab testbed!
 
 Each node defined before in the previous stage will run a GNU Radio flowgraph according to the configuration.
 
@@ -147,14 +144,14 @@ Just want to use a dataset without running your own experiments? Simply download
 First, install CorteXforge:
 - ```pip install cortexforge```
 
-List all available datasets:
+List available datasets:
 - ```cortexforge datasets list```
 
 Download a dataset:
 - ```cortexforge datasets download <dataset_name>```
 
 For instance:
-- ```cortexforge datasets download modfore```
+- ```cortexforge datasets download modforge```
 
 ## Useful links :link:
 - [xp.cortexlab.fr](xp.cortexlab.fr/app)

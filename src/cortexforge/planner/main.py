@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
-from cortexforge.cli.planner import parse_args
+from cortexforge.cli.planner import parse_args, resolve_tx_frequencies
 from cortexforge.planner.generators.cortexlab_scenario import (
     generate_cortexlab_scenario,
 )
@@ -52,6 +52,7 @@ def run(args) -> None:
     experiment_id = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     logger.info("Experiment ID: %s", experiment_id)
 
+    tx_center_frequency, tx_frequencies = resolve_tx_frequencies(args)
     output_dir = Path(f"cxf/{experiment_id}/")
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -69,13 +70,22 @@ def run(args) -> None:
         symbol_rates=args.tx_symbol_rates,
         roll_offs=args.tx_roll_offs,
         amplitudes=args.tx_amplitudes,
+        burst_duration_range_s=tuple(args.burst_duration_range),
+        tx_sample_rate=args.tx_sample_rate,
+        rx_center_frequency=args.rx_frequency,
+        allow_partial_observation=args.allow_partial_observation,
+        min_visibility_ratio=args.min_visibility_ratio,
+        overlap_probability=args.overlap_probability,
+        temporal_overlap_range=tuple(args.temporal_overlap_range),
+        spectral_overlap_range=args.spectral_overlap_range,
     )
     df = scenario.generate_table(
         n_signals=args.n_signals,
         tx_gain=args.tx_gain,
-        tx_frequency=args.tx_frequency,
         allow_overlap=args.overlapping,
         seed=args.seed,
+        tx_center_frequency=tx_center_frequency,
+        tx_frequencies=tx_frequencies,
     )
     print(df.head())
     timeline_path = output_dir / "timeline.csv"
@@ -87,6 +97,7 @@ def run(args) -> None:
         "amplitude",
         "symbol_rate",
         "roll_off",
+        "tx_frequency",
     ]:
         print_distribution(df, column)
 
@@ -113,7 +124,7 @@ def run(args) -> None:
             f"--timeline /cortexlab/homes/{args.username}/cxf/{experiment_id}/timeline.csv "
             f"--sync-node {args.sync_node} "
             f"--gain {args.tx_gain} "
-            f'--frequency {args.tx_frequency}"'
+            f'--frequency {tx_center_frequency}"'
         ),
         sync_command=(
             'bash -lc "cortexforge forge sync '
