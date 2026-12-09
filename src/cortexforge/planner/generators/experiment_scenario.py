@@ -16,7 +16,9 @@ from cortexforge.time_frequency import (
     fits_frequency_band,
     frequency_bounds,
     longest_isolated_interval,
+    observable_frequency_bounds,
     regions_overlap,
+    spectral_overlap_ratio,
     spectral_visibility,
     time_frequency_region,
 )
@@ -53,6 +55,7 @@ class ExperimentScenario:
         min_visibility_ratio: float = 0.2,
         overlap_probability: float = 0.0,
         temporal_overlap_range: tuple[float, float] = (0.2, 0.8),
+        spectral_overlap_range: tuple[float, float] | None = None,
     ):
         if not tx_nodes:
             raise ValueError("At least one transmitter node must be provided.")
@@ -92,9 +95,14 @@ class ExperimentScenario:
         if not 0 <= overlap_probability <= 1:
             raise ValueError("Overlap probability must belong to [0, 1].")
         min_overlap, max_overlap = temporal_overlap_range
-        if not 0 < min_overlap <= max_overlap < 1:
+        if not 0 < min_overlap <= max_overlap <= 1:
             raise ValueError("Invalid temporal overlap range.")
         self.overlap_probability = overlap_probability
+        if spectral_overlap_range is not None:
+            low, high = spectral_overlap_range
+            if not 0 <= low <= high <= 1:
+                raise ValueError("Invalid spectral overlap range.")
+        self.spectral_overlap_range = spectral_overlap_range
         self.temporal_overlap_range = temporal_overlap_range
         if round(min_duration * self.rx_sample_rate) < MIN_MEASUREMENT_SAMPLES:
             raise ValueError(
@@ -241,9 +249,13 @@ class ExperimentScenario:
         return normalize_modulations(modulations)
 
     def _overlap_candidates(self, signal, scheduled_signals):
-        f_low, f_high = frequency_bounds(signal)
-        min_overlap, max_overlap = self.temporal_overlap_range
+        band = observable_frequency_bounds(
+            *frequency_bounds(signal),
+            self.rx_center_frequency,
+            self.rx_sample_rate,
+        )
 
+        min_overlap, max_overlap = self.temporal_overlap_range
         min_clean_duration = MIN_MEASUREMENT_SAMPLES / self.rx_sample_rate
 
         candidates = []
@@ -252,20 +264,35 @@ class ExperimentScenario:
             if other["radio"] == signal["radio"]:
                 continue
 
-            other_low, other_high = frequency_bounds(other)
-
-            if other_high <= f_low or other_low >= f_high:
-                continue
-
-            shortest_duration = min(
-                signal["duration_s"],
-                other["duration_s"],
+            other_band = observable_frequency_bounds(
+                *frequency_bounds(other),
+                self.rx_center_frequency,
+                self.rx_sample_rate,
             )
 
-            max_ratio = min(
-                max_overlap,
-                1.0 - min_clean_duration / shortest_duration,
-            )
+            ratio = spectral_overlap_ratio(band, other_band)
+
+            if self.spectral_overlap_range is None:
+                if ratio <= 0:
+                    continue
+            else:
+                low, high = self.spectral_overlap_range
+
+                if not low <= ratio <= high:
+                    continue
+
+            max_ratio = max_overlap
+
+            if ratio > 0:
+                shortest_duration = min(
+                    signal["duration_s"],
+                    other["duration_s"],
+                )
+
+                max_ratio = min(
+                    max_overlap,
+                    1.0 - min_clean_duration / shortest_duration,
+                )
 
             if max_ratio >= min_overlap:
                 candidates.append((other, max_ratio))

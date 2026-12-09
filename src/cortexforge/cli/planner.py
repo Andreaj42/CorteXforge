@@ -222,7 +222,7 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         "--overlap-probability",
         type=float,
         default=0.0,
-        help="Probability of attempting an intentional time-frequency overlap",
+        help="Probability of attempting an intentional temporal overlap",
     )
     parser.add_argument(
         "--temporal-overlap-range",
@@ -231,6 +231,14 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         default=(0.2, 0.8),
         metavar=("MIN", "MAX"),
         help="Target temporal overlap fraction relative to the shorter burst",
+    )
+    parser.add_argument(
+        "--spectral-overlap-range",
+        type=float,
+        nargs=2,
+        default=None,
+        metavar=("MIN", "MAX"),
+        help="Target spectral overlap fraction relative to the narrower observable band",
     )
     return parser
 

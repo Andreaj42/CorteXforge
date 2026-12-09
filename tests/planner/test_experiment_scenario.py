@@ -50,6 +50,7 @@ def test_only_requested_parameter_values_are_used():
 
 def test_overlapping_signals_have_isolated_intervals():
     scenario = make_scenario(duration=5)
+    scenario.overlap_probability = 1.0
 
     df = scenario.generate_table(
         n_signals=100,
@@ -185,6 +186,7 @@ def test_overlapping_timeline_is_reproducible():
 
 def test_no_collision_on_same_transmitter():
     scenario = make_scenario(duration=5)
+    scenario.overlap_probability = 1.0
 
     df = scenario.generate_table(
         n_signals=100,

@@ -122,3 +122,16 @@ def time_frequency_region(ev, sample_rate):
     f_low, f_high = frequency_bounds(ev)
 
     return start, start + count, f_low, f_high
+
+
+def spectral_overlap_ratio(a, b):
+    """Return spectral overlap relative to the narrower band."""
+    overlap = max(
+        0.0,
+        min(a[1], b[1]) - max(a[0], b[0]),
+    )
+
+    return overlap / min(
+        a[1] - a[0],
+        b[1] - b[0],
+    )

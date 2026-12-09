@@ -77,6 +77,7 @@ def run(args) -> None:
         min_visibility_ratio=args.min_visibility_ratio,
         overlap_probability=args.overlap_probability,
         temporal_overlap_range=tuple(args.temporal_overlap_range),
+        spectral_overlap_range=args.spectral_overlap_range,
     )
     df = scenario.generate_table(
         n_signals=args.n_signals,
