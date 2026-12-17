@@ -68,3 +68,13 @@ def test_longest_isolated_interval():
     ]
 
     assert longest_isolated_interval(0, regions) == (30, 70)
+
+
+def test_isolation_with_guard():
+    regions = [
+        (0, 100, -1, 1),
+        (50, 150, -1, 1),
+    ]
+
+    assert isolated_intervals(0, regions, 5) == [(0, 45)]
+    assert isolated_intervals(1, regions, 5) == [(105, 150)]

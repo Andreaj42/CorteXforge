@@ -4,7 +4,7 @@ from itertools import product
 
 import pandas as pd
 
-from cortexforge.defaults import MIN_MEASUREMENT_SAMPLES
+from cortexforge.defaults import ISOLATION_GUARD_S, MIN_MEASUREMENT_SAMPLES
 from cortexforge.modulations import SUPPORTED_MODULATIONS, normalize_modulations
 from cortexforge.planner.defaults import (
     DEFAULT_BURST_DURATION_RANGE_S,
@@ -256,7 +256,9 @@ class ExperimentScenario:
         )
 
         min_overlap, max_overlap = self.temporal_overlap_range
-        min_clean_duration = MIN_MEASUREMENT_SAMPLES / self.rx_sample_rate
+        min_clean_duration = (
+            MIN_MEASUREMENT_SAMPLES / self.rx_sample_rate + ISOLATION_GUARD_S
+        )
 
         candidates = []
 
@@ -406,7 +408,16 @@ class ExperimentScenario:
     def _preserves_isolated_intervals(self, regions):
         """Check that inserting the last region preserves isolated intervals."""
         candidate_idx = len(regions) - 1
-        candidate = regions[candidate_idx]
+        start, end, low, high = regions[candidate_idx]
+
+        guard = round(ISOLATION_GUARD_S * self.rx_sample_rate)
+
+        candidate = (
+            start - guard,
+            end + guard,
+            low,
+            high,
+        )
 
         affected_indices = [
             idx
@@ -417,7 +428,7 @@ class ExperimentScenario:
         affected_indices.append(candidate_idx)
 
         for idx in affected_indices:
-            interval = longest_isolated_interval(idx, regions)
+            interval = longest_isolated_interval(idx, regions, guard)
 
             if interval is None:
                 return False
