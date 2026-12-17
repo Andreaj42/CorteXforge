@@ -72,7 +72,7 @@ def spectral_visibility(ev, center_frequency, sample_rate):
     return max(0.0, obs_high - obs_low) / (f_high - f_low)
 
 
-def isolated_intervals(target_idx, regions):
+def isolated_intervals(target_idx, regions, guard_samples=0):
     start, end, f_low, f_high = regions[target_idx]
 
     occupied = []
@@ -84,8 +84,8 @@ def isolated_intervals(target_idx, regions):
         if other_high <= f_low or other_low >= f_high:
             continue
 
-        overlap_start = max(start, other_start)
-        overlap_end = min(end, other_end)
+        overlap_start = max(start, other_start - guard_samples)
+        overlap_end = min(end, other_end + guard_samples)
 
         if overlap_start < overlap_end:
             occupied.append((overlap_start, overlap_end))
@@ -105,8 +105,8 @@ def isolated_intervals(target_idx, regions):
     return intervals
 
 
-def longest_isolated_interval(target_idx, regions):
-    intervals = isolated_intervals(target_idx, regions)
+def longest_isolated_interval(target_idx, regions, guard_samples=0):
+    intervals = isolated_intervals(target_idx, regions, guard_samples)
 
     return max(
         intervals,

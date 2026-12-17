@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from cortexforge.defaults import MIN_MEASUREMENT_SAMPLES
+from cortexforge.defaults import ISOLATION_GUARD_S, MIN_MEASUREMENT_SAMPLES
 from cortexforge.planner.generators.experiment_scenario import ExperimentScenario
 from cortexforge.time_frequency import (
     longest_isolated_interval,
@@ -69,8 +69,10 @@ def test_overlapping_signals_have_isolated_intervals():
         for row in df.to_dict("records")
     ]
 
+    guard = round(ISOLATION_GUARD_S * scenario.rx_sample_rate)
+
     for idx in range(len(regions)):
-        interval = longest_isolated_interval(idx, regions)
+        interval = longest_isolated_interval(idx, regions, guard)
 
         assert interval is not None
 

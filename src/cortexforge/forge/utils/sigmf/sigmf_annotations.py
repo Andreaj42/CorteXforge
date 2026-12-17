@@ -1,6 +1,7 @@
 import math
 
 from cortexforge.defaults import (
+    ISOLATION_GUARD_S,
     MIN_MEASUREMENT_SAMPLES,
 )
 from cortexforge.forge.utils.compute_baseline import (
@@ -73,6 +74,7 @@ def timeline_to_sigmf_annotations(
     baseline_count = baseline_stat["win_samples"]
 
     baseline_cache = {}
+    guard_samples = round(ISOLATION_GUARD_S * rx_sample_rate)
 
     for idx, annotation in enumerate(ann):
         start, end, f_low, f_high = regions[idx]
@@ -131,7 +133,7 @@ def timeline_to_sigmf_annotations(
                 "freq_high"
             ]
 
-            clean_interval = longest_isolated_interval(idx, regions)
+            clean_interval = longest_isolated_interval(idx, regions, guard_samples)
 
             if clean_interval is None:
                 annotation["cortexforge:power_estimation_status"] = (
