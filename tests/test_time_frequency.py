@@ -78,3 +78,14 @@ def test_isolation_with_guard():
 
     assert isolated_intervals(0, regions, 5) == [(0, 45)]
     assert isolated_intervals(1, regions, 5) == [(105, 150)]
+
+
+def test_temporal_isolation():
+    regions = [
+        (0, 100, -1, 1),
+        (50, 150, 2, 4),
+    ]
+
+    assert isolated_intervals(0, regions) == [(0, 100)]
+
+    assert isolated_intervals(0, regions, temporal_only=True) == [(0, 50)]

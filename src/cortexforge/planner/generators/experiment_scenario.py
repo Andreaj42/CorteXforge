@@ -17,7 +17,6 @@ from cortexforge.time_frequency import (
     frequency_bounds,
     longest_isolated_interval,
     observable_frequency_bounds,
-    regions_overlap,
     spectral_overlap_ratio,
     spectral_visibility,
     time_frequency_region,
@@ -285,17 +284,15 @@ class ExperimentScenario:
 
             max_ratio = max_overlap
 
-            if ratio > 0:
-                shortest_duration = min(
-                    signal["duration_s"],
-                    other["duration_s"],
-                )
+            shortest_duration = min(
+                signal["duration_s"],
+                other["duration_s"],
+            )
 
-                max_ratio = min(
-                    max_overlap,
-                    1.0 - min_clean_duration / shortest_duration,
-                )
-
+            max_ratio = min(
+                max_overlap,
+                1.0 - min_clean_duration / shortest_duration,
+            )
             if max_ratio >= min_overlap:
                 candidates.append((other, max_ratio))
 
@@ -406,29 +403,27 @@ class ExperimentScenario:
         )
 
     def _preserves_isolated_intervals(self, regions):
-        """Check that inserting the last region preserves isolated intervals."""
+        """Ensure every burst retains a temporal measurement interval."""
         candidate_idx = len(regions) - 1
-        start, end, low, high = regions[candidate_idx]
+        start, end, _, _ = regions[candidate_idx]
 
         guard = round(ISOLATION_GUARD_S * self.rx_sample_rate)
-
-        candidate = (
-            start - guard,
-            end + guard,
-            low,
-            high,
-        )
 
         affected_indices = [
             idx
             for idx, region in enumerate(regions[:-1])
-            if regions_overlap(candidate, region)
+            if region[0] < end + guard and start - guard < region[1]
         ]
 
         affected_indices.append(candidate_idx)
 
         for idx in affected_indices:
-            interval = longest_isolated_interval(idx, regions, guard)
+            interval = longest_isolated_interval(
+                idx,
+                regions,
+                guard,
+                temporal_only=True,
+            )
 
             if interval is None:
                 return False

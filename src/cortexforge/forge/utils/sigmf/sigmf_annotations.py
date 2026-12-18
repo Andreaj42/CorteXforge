@@ -133,7 +133,9 @@ def timeline_to_sigmf_annotations(
                 "freq_high"
             ]
 
-            clean_interval = longest_isolated_interval(idx, regions, guard_samples)
+            clean_interval = longest_isolated_interval(
+                idx, regions, guard_samples, temporal_only=True
+            )
 
             if clean_interval is None:
                 annotation["cortexforge:power_estimation_status"] = (
