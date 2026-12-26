@@ -39,7 +39,6 @@ class RxRecorder(gr.top_block):
         self._try_set_rx_agc(False)
         self.src.set_gain(gain, self.rx_channel)
         self.src.set_antenna("TX/RX", self.rx_channel)
-        self.src.set_antenna("TX/RX", self.rx_channel)
         self._configure_dc_offset(dc_offset_mode)
         self.head = blocks.head(gr.sizeof_short * 2, sample_count)
         self.sink = blocks.file_sink(gr.sizeof_short * 2, out_path, False)
