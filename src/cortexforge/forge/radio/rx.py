@@ -48,6 +48,7 @@ def main(args) -> None:
         gain=args.gain,
         out_path=str(raw_path),
         sample_count=args.sample_count,
+        dc_offset_mode=args.dc_offset_mode,
     )
 
     cfg = SyncConfig(

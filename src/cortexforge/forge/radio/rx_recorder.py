@@ -19,6 +19,7 @@ class RxRecorder(gr.top_block):
         gain: float,
         out_path: str,
         sample_count: int,
+        dc_offset_mode: str = "default",
     ) -> None:
         super().__init__("Rx Recorder")
 
@@ -38,6 +39,8 @@ class RxRecorder(gr.top_block):
         self._try_set_rx_agc(False)
         self.src.set_gain(gain, self.rx_channel)
         self.src.set_antenna("TX/RX", self.rx_channel)
+        self.src.set_antenna("TX/RX", self.rx_channel)
+        self._configure_dc_offset(dc_offset_mode)
         self.head = blocks.head(gr.sizeof_short * 2, sample_count)
         self.sink = blocks.file_sink(gr.sizeof_short * 2, out_path, False)
         self.sink.set_unbuffered(False)
@@ -57,6 +60,19 @@ class RxRecorder(gr.top_block):
             self.src.set_rx_agc(enable)
         except RuntimeError as e:
             logger.warning("RX AGC not supported by this radio; msg: %s", str(e))
+
+    def _configure_dc_offset(self, mode: str) -> None:
+        if mode == "default":
+            logger.info("RX DC offset correction: device default")
+            return
+        if mode == "auto":
+            self.src.set_auto_dc_offset(True, self.rx_channel)
+        elif mode == "off":
+            self.src.set_auto_dc_offset(False, self.rx_channel)
+            self.src.set_dc_offset(0j, self.rx_channel)
+        else:
+            raise ValueError(f"Unknown RX DC offset mode: {mode}")
+        logger.info("RX DC offset correction requested: %s", mode)
 
     def get_overflow_offsets(self) -> list[int]:
         tags = list(self.rx_time_tags.current_tags())

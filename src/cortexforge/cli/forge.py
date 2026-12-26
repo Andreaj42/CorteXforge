@@ -44,6 +44,12 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         ),
     )
     rx.add_argument(
+        "--dc-offset-mode",
+        choices=["default", "auto", "off"],
+        default="default",
+        help="Receiver DC offset correction mode",
+    )
+    rx.add_argument(
         "--debug",
         action="store_true",
         help="Enable detailed RX diagnostics",
