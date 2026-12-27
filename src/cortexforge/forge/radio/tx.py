@@ -86,6 +86,7 @@ def main(args):
         gain=args.gain,
         events_with_iq=events_with_iq,
         time_offset_s=CAPTURE_START_UHD_S,
+        lo_offset=args.lo_offset,
     )
 
     logger.info(
@@ -96,6 +97,41 @@ def main(args):
         center_frequency,
         tb.sink.get_center_freq(0),
     )
+
+    tune_result = tb.tune_result
+
+    actual_center_frequency = tb.sink.get_center_freq(0)
+    actual_rf_frequency = tune_result.actual_rf_freq
+    actual_lo_offset = actual_rf_frequency - actual_center_frequency
+
+    logger.info(
+        "TX LO tuning: requested_offset=%.6f "
+        "actual_offset=%.6f "
+        "target_rf=%.6f actual_rf=%.6f "
+        "target_dsp=%.6f actual_dsp=%.6f",
+        args.lo_offset,
+        actual_lo_offset,
+        tune_result.target_rf_freq,
+        tune_result.actual_rf_freq,
+        tune_result.target_dsp_freq,
+        tune_result.actual_dsp_freq,
+    )
+
+    if not np.isclose(
+        tb.sink.get_samp_rate(),
+        sample_rate,
+        rtol=0,
+        atol=1,
+    ):
+        raise RuntimeError("TX sample rate differs from requested rate.")
+
+    if not np.isclose(
+        actual_center_frequency,
+        center_frequency,
+        rtol=0,
+        atol=1,
+    ):
+        raise RuntimeError("TX center frequency differs from requested frequency.")
 
     cfg = SyncConfig(
         server_host=args.sync_node,
