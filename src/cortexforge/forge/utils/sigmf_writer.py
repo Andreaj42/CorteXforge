@@ -17,7 +17,7 @@ def write_sigmf(
     hardware: str,
     description: str = "CorteXforge capture",
     author: str = "CorteXforge",
-    rx_tuning: dict = None | None,
+    rx_tuning: dict | None = None,
 ):
     """
     base_path: path without extension
