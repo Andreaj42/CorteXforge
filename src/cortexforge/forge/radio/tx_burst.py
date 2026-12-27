@@ -89,25 +89,36 @@ class BurstScheduler(gr.sync_block):
 
 class TxTimeline(gr.top_block):
     def __init__(
-        self, usrp_args, rate, center_freq, gain, events_with_iq, time_offset_s=0.0
+        self,
+        usrp_args,
+        rate,
+        center_freq,
+        gain,
+        events_with_iq,
+        time_offset_s=0.0,
+        lo_offset=0,
     ):
         super().__init__("TxTimeline")
-
         self.sink = uhd.usrp_sink(
             usrp_args,
             uhd.stream_args(cpu_format="fc32", channels=[0]),
         )
-
         self.sink.set_clock_source("external", 0)
         self.sink.set_time_source("external", 0)
-
         self.sink.set_samp_rate(rate)
-        self.sink.set_center_freq(center_freq, 0)
+        tune_request = uhd.tune_request(
+            center_freq,
+            lo_offset,
+        )
+        self.tune_result = self.sink.set_center_freq(
+            tune_request,
+            0,
+        )
         self.sink.set_gain(gain, 0)
         self.sink.set_antenna("TX/RX", 0)
-
         self.src = BurstScheduler(
-            events_with_iq, sample_rate=rate, time_offset_s=time_offset_s
+            events_with_iq,
+            sample_rate=rate,
+            time_offset_s=time_offset_s,
         )
-
         self.connect(self.src, self.sink)

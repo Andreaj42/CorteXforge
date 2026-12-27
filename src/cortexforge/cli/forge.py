@@ -64,7 +64,13 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         "--frequency",
         type=int,
         required=True,
-        help="Transmitter hardware center frequency (Hz)",
+        help="Transmitter logical center frequency (Hz)",
+    )
+    tx.add_argument(
+        "--lo-offset",
+        type=int,
+        default=0,
+        help="Transmitter hardware LO offset relative to the logical center frequency (Hz)",
     )
     tx.add_argument("--gain", type=int, required=True, help="Transmitter gain (dB)")
     tx.add_argument(
