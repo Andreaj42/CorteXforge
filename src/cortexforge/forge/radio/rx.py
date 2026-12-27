@@ -48,7 +48,7 @@ def main(args) -> None:
         gain=args.gain,
         out_path=str(raw_path),
         sample_count=args.sample_count,
-        dc_offset_mode=args.dc_offset_mode,
+        lo_offset=args.lo_offset,
     )
 
     cfg = SyncConfig(
@@ -90,16 +90,10 @@ def main(args) -> None:
     else:
         logger.warning("RX source has no set_start_time(); RX will start immediately")
 
-    if args.dc_offset_mode == "freeze" and not hasattr(tb.src, "set_start_time"):
-        raise RuntimeError("DC freeze requires a scheduled RX start")
-
     logger.info("Recording %d IQ samples", args.sample_count)
     tb.start()
 
     try:
-        if args.dc_offset_mode == "freeze":
-            tb.schedule_dc_freeze(capture_start_uhd + 0.5)
-
         tb.wait()
 
     except BaseException:
@@ -124,27 +118,30 @@ def main(args) -> None:
     actual_size = raw_path.stat().st_size
     expected_size = args.sample_count * 4
 
+    if actual_size != expected_size:
+        logger.error("Incorrect RX capture size. Capture discarded.")
+        shutil.rmtree(local_dir)
+        return
+
     logger.info("Expected samples: %d", args.sample_count)
     logger.info("Expected size: %d bytes", expected_size)
     logger.info("Actual size: %d bytes", actual_size)
 
+    sample_rate = tb.sample_rate
+    center_frequency = tb.center_frequency
+
     check_parseval(
         path=str(raw_path),
-        sample_start=int(0.5 * args.sample_rate),
+        sample_start=int(0.5 * sample_rate),
         sample_count=100 * 16384,
-        sample_rate=args.sample_rate,
-        center_frequency=args.frequency,
+        sample_rate=sample_rate,
+        center_frequency=center_frequency,
     )
-
-    baseline_skip = 0.5
-
-    if args.dc_offset_mode == "freeze":
-        baseline_skip += 4096 / args.sample_rate
 
     stats = compute_baseline(
         path=str(raw_path),
-        sample_rate=args.sample_rate,
-        skip=baseline_skip,
+        sample_rate=sample_rate,
+        skip=0.5,
     )
 
     logger.info("Recording stats: %s", stats)
@@ -153,8 +150,8 @@ def main(args) -> None:
 
     annotations = timeline_to_sigmf_annotations(
         events=timeline,
-        rx_sample_rate=args.sample_rate,
-        rx_center_frequency=args.frequency,
+        rx_sample_rate=sample_rate,
+        rx_center_frequency=center_frequency,
         rx_data_path=str(raw_path),
         baseline_stat=stats,
     )
@@ -162,9 +159,10 @@ def main(args) -> None:
     local_data_path, local_meta_path = write_sigmf(
         base_path=str(local_base_path),
         data_file=str(raw_path),
+        rx_tuning=tb.rx_tuning,
         stat=stats,
-        sample_rate=args.sample_rate,
-        center_freq=args.frequency,
+        sample_rate=sample_rate,
+        center_freq=center_frequency,
         hardware=tb.src.get_usrp_info().get("mboard_id"),
         author="Andrea Joly",
         description=f"CorteXforge recording from {node_name}",
