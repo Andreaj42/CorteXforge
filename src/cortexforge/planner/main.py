@@ -113,6 +113,7 @@ def run(args) -> None:
             f'bash -lc "cortexforge forge rx '
             f"--sample-count {rx_sample_count} "
             f"--frequency {args.rx_frequency} "
+            f"--lo-offset {args.rx_lo_offset} "
             f"--gain {args.rx_gain} "
             f"--sample-rate {args.rx_sample_rate} "
             f"--output-path /cortexlab/homes/{args.username}/out/{experiment_id}/ "

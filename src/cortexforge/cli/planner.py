@@ -113,6 +113,12 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
     parser.add_argument(
         "--rx-frequency", type=int, default=2450000000, help="Receiver frequency"
     )
+    parser.add_argument(
+        "--rx-lo-offset",
+        type=int,
+        default=0,
+        help="Receiver hardware LO offset relative to the acquisition center (Hz)",
+    )
     parser.add_argument("--rx-gain", type=int, default=1, help="Receiver gain")
     parser.add_argument(
         "--rx-sample-rate", type=int, default=16666667, help="Receiver sample-rate"

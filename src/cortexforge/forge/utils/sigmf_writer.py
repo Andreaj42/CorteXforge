@@ -17,6 +17,7 @@ def write_sigmf(
     hardware: str,
     description: str = "CorteXforge capture",
     author: str = "CorteXforge",
+    rx_tuning: dict | None = None,
 ):
     """
     base_path: path without extension
@@ -51,6 +52,9 @@ def write_sigmf(
         ),
         "annotations": make_sigmf_annotations(annotations),
     }
+
+    if rx_tuning is not None:
+        meta["captures"][0]["cortexforge:rx_tuning"] = rx_tuning
 
     meta_path.parent.mkdir(parents=True, exist_ok=True)
     meta_path.write_text(dumps(meta, indent=2))

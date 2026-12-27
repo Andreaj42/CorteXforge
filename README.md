@@ -112,6 +112,8 @@ The scenario generator can be executed locally before  deployment in Slices/Cort
 
 Each node defined before in the previous stage will run a GNU Radio flowgraph according to the configuration.
 
+The optional `--rx-lo-offset` planner argument (or `--lo-offset` in `forge rx`) offsets the RX hardware local oscillator in Hz. UHD digitally compensates the offset, preserving the requested acquisition center. The default is zero; nonzero offsets must be validated for the radio and sample rate in use. SigMF stores the effective acquisition center and sample rate, and the capture's `cortexforge:rx_tuning` field records the requested and actual tuning parameters. RX DC offset correction is automatic; the previous experimental DC modes have been removed.
+
 #### Docker Image :whale:
 To simplify deployment and ensure reproducibility, we provide a Docker image.
 This image extends the standard CorteXlab toolchain and adds the required dependencies for forge.

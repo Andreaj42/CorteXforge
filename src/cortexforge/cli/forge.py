@@ -21,7 +21,10 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
 
     rx = sub.add_parser("rx", help="Receiver mode")
     rx.add_argument(
-        "--frequency", type=int, required=True, help="Receiver center frequency (Hz)"
+        "--frequency",
+        type=int,
+        required=True,
+        help="Receiver acquisition center frequency (Hz)",
     )
     rx.add_argument(
         "--sample-rate", type=int, required=True, help="Receiver sample rate (Sps)"
@@ -44,10 +47,10 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         ),
     )
     rx.add_argument(
-        "--dc-offset-mode",
-        choices=["default", "auto", "off", "freeze"],
-        default="default",
-        help="Receiver DC offset correction mode",
+        "--lo-offset",
+        type=int,
+        default=0,
+        help="Receiver hardware LO offset relative to the acquisition center (Hz)",
     )
     rx.add_argument(
         "--debug",
