@@ -240,6 +240,12 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         metavar=("MIN", "MAX"),
         help="Target spectral overlap fraction relative to the narrower observable band",
     )
+    parser.add_argument(
+        "--rx-lo-offset",
+        type=int,
+        default=0,
+        help="Receiver hardware LO offset relative to the acquisition center (Hz)",
+    )
     return parser
 
 
