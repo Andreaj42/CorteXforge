@@ -72,13 +72,29 @@ def main(args):
             f"frequency={ev['tx_frequency']} offset={frequency_offset}"
         )
 
+    usrp_args = "" if args.use_calibration else "ignore-cal-file=1"
+
+    logger.info(
+        "TX calibration files: %s",
+        "allowed" if args.use_calibration else "ignored",
+    )
+
     tb = TxTimeline(
-        usrp_args="ignore-cal-file=1",
+        usrp_args=usrp_args,
         rate=sample_rate,
         center_freq=center_frequency,
         gain=args.gain,
         events_with_iq=events_with_iq,
         time_offset_s=CAPTURE_START_UHD_S,
+    )
+
+    logger.info(
+        "TX tuning: requested_rate=%.6f actual_rate=%.6f "
+        "requested_frequency=%.6f actual_frequency=%.6f",
+        sample_rate,
+        tb.sink.get_samp_rate(),
+        center_frequency,
+        tb.sink.get_center_freq(0),
     )
 
     cfg = SyncConfig(

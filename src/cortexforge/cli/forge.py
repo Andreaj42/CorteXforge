@@ -67,6 +67,11 @@ def configure_parser(parser: ArgumentParser) -> ArgumentParser:
         help="Transmitter hardware center frequency (Hz)",
     )
     tx.add_argument("--gain", type=int, required=True, help="Transmitter gain (dB)")
+    tx.add_argument(
+        "--use-calibration",
+        action="store_true",
+        help="Allow UHD to load transmitter calibration files",
+    )
     return parser
 
 
