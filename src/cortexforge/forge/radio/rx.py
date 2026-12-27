@@ -90,9 +90,22 @@ def main(args) -> None:
     else:
         logger.warning("RX source has no set_start_time(); RX will start immediately")
 
+    if args.dc_offset_mode == "freeze" and not hasattr(tb.src, "set_start_time"):
+        raise RuntimeError("DC freeze requires a scheduled RX start")
+
     logger.info("Recording %d IQ samples", args.sample_count)
     tb.start()
-    tb.wait()
+
+    try:
+        if args.dc_offset_mode == "freeze":
+            tb.schedule_dc_freeze(capture_start_uhd + 0.5)
+
+        tb.wait()
+
+    except BaseException:
+        tb.stop()
+        tb.wait()
+        raise
 
     overflow_offsets = tb.get_overflow_offsets()
 
@@ -123,9 +136,15 @@ def main(args) -> None:
         center_frequency=args.frequency,
     )
 
+    baseline_skip = 0.5
+
+    if args.dc_offset_mode == "freeze":
+        baseline_skip += 4096 / args.sample_rate
+
     stats = compute_baseline(
         path=str(raw_path),
         sample_rate=args.sample_rate,
+        skip=baseline_skip,
     )
 
     logger.info("Recording stats: %s", stats)

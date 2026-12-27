@@ -64,7 +64,7 @@ class RxRecorder(gr.top_block):
         if mode == "default":
             logger.info("RX DC offset correction: device default")
             return
-        if mode == "auto":
+        if mode in ("auto", "freeze"):
             self.src.set_auto_dc_offset(True, self.rx_channel)
         elif mode == "off":
             self.src.set_auto_dc_offset(False, self.rx_channel)
@@ -109,3 +109,22 @@ class RxRecorder(gr.top_block):
                 tag.offset,
                 seconds + fraction,
             )
+
+    def schedule_dc_freeze(self, freeze_time: float) -> None:
+        self.src.set_command_time(
+            uhd.time_spec(freeze_time),
+            0,
+        )
+
+        try:
+            self.src.set_auto_dc_offset(
+                False,
+                self.rx_channel,
+            )
+        finally:
+            self.src.clear_command_time(0)
+
+        logger.info(
+            "RX DC freeze requested at UHD t=%.6f s",
+            freeze_time,
+        )
