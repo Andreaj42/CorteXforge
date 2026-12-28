@@ -27,12 +27,17 @@ def _make_message(
     span_symbols: int,
     rng: np.random.Generator,
 ) -> np.ndarray:
-    sps = round(sample_rate / symbol_rate)
+    ratio = sample_rate / symbol_rate
+    sps = round(ratio)
     if sps < 2:
         raise ValueError(
-            f"sps too small (sample_rate/symbol_rate={sample_rate / symbol_rate:.2f}). Increase sample_rate or decrease symbol_rate."
+            f"sps too small (sample_rate/symbol_rate={ratio:.2f}). Increase sample_rate or decrease symbol_rate."
         )
-
+    if not np.isclose(ratio, sps, rtol=0, atol=1e-9):
+        raise ValueError(
+            f"Non-integer SPS: sample_rate={sample_rate}, "
+            f"symbol_rate={symbol_rate}, SPS={ratio}."
+        )
     nsamp = round(duration_s * sample_rate)
     nsyms = int(np.ceil(nsamp / sps))
 
