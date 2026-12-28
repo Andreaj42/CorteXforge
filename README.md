@@ -22,7 +22,7 @@ CorteXforge and the datasets distributed via this framework are governed by sepa
 
 | Component | Type | Version |License |
 |---|---|---|---|
-| CorteXforge | Software framework | v1.0.0 | BSD-3-Clause |
+| CorteXforge | Software framework | v1.1.0 | BSD-3-Clause |
 | ModForge | RF dataset | 1.0.0 | CC BY 4.0 |
 
 See [LICENSE](LICENSE) and [LICENSE-DATA.md](LICENSE-DATA.md) for the applicable licensing terms.
