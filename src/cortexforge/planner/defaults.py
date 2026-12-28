@@ -1,9 +1,9 @@
 DEFAULT_TX_AMPLITUDES = (
+    0.05,
+    0.10,
+    0.15,
+    0.20,
     0.30,
-    0.45,
-    0.60,
-    0.75,
-    0.90,
 )
 
 DEFAULT_TX_SYMBOL_RATES = (

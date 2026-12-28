@@ -65,6 +65,19 @@ def main(args):
         ev2["iq"] = iq
         events_with_iq.append(ev2)
 
+        peak = np.max(np.maximum(np.abs(iq.real), np.abs(iq.imag)))
+
+        if not np.isfinite(peak) or peak > 1.0:
+            logger.warning(
+                "Invalid TX I/Q peak: %.6f | modulation=%s | "
+                "amplitude=%s | frequency=%s | start_time=%s",
+                peak,
+                ev["modulation"],
+                ev["amplitude"],
+                ev["tx_frequency"],
+                ev["start_time_s"],
+            )
+
         logger.info(
             f"event start={ev['start_time_s']} dur={ev['duration_s']} "
             f"modulation={ev['modulation']} symbol_rate={ev['symbol_rate']} "
