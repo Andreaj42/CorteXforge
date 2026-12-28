@@ -125,12 +125,14 @@ def _ask_symbols(b: np.ndarray, bits_per_symbol: int) -> np.ndarray:
 
 def _gaussian_taps(bt: float, sps: int, span: int) -> np.ndarray:
     """
-    Unit-area Gaussian filter taps for GFSK frequency pulse shaping.
+    Unit-area Gaussian filter taps for frequency pulse shaping.
+
+    BT is the product of the one-sided 3-dB bandwidth and the symbol duration.
     """
     n = span * sps
     t = np.arange(-n / 2, n / 2 + 1, dtype=np.float64) / sps
-    alpha = np.sqrt(2 * np.pi) * bt / np.sqrt(np.log(2))
-    taps = np.exp(-2 * (np.pi**2) * (alpha**2) * (t**2)).astype(np.float64)
+    alpha = bt / np.sqrt(np.log(2))
+    taps = np.exp(-2 * np.pi**2 * alpha**2 * t**2)
     taps /= np.sum(taps) + 1e-12
     return taps.astype(np.float32)
 
