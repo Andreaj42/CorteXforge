@@ -173,8 +173,10 @@ def map_symbols(mod: str, b: np.ndarray) -> np.ndarray:
             return _ask_symbols(b, 3)
         case "BPSK":
             return _psk_symbols(b, 1)
-        case "QPSK" | "OQPSK":
+        case "QPSK":
             return _psk_symbols(b, 2)
+        case "OQPSK":
+            return (_psk_symbols(b, 2) * np.exp(1j * np.pi / 4)).astype(np.complex64)
         case "8PSK":
             return _psk_symbols(b, 3)
         case "16PSK":
