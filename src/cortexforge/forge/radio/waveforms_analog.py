@@ -1,6 +1,6 @@
 import numpy as np
 
-from cortexforge.forge.radio.pulse_shaping import rrc_taps
+from cortexforge.forge.radio.pulse_shaping import normalize_burst_rms, rrc_taps
 
 
 def _analytic_signal(x: np.ndarray) -> np.ndarray:
@@ -98,5 +98,8 @@ def make_analog_burst(
     else:
         raise ValueError(f"Unsupported analog modulation: {modulation}")
 
+    sps = round(sample_rate / symbol_rate)
+    burst = normalize_burst_rms(burst, sps, span_symbols)
     burst *= float(amplitude)
+
     return burst.astype(np.complex64)

@@ -1,33 +1,7 @@
 import numpy as np
 
-from cortexforge.forge.radio.pulse_shaping import rrc_taps
+from cortexforge.forge.radio.pulse_shaping import normalize_burst_rms, rrc_taps
 from cortexforge.modulations import get_modulation_spec, normalize_modulation
-
-
-def normalize_burst_rms(
-    burst: np.ndarray,
-    sps: int,
-    span_symbols: int,
-) -> np.ndarray:
-    """
-    Normalize the steady-state part of a shaped burst to unit RMS.
-
-    The transient region induced by the finite RRC filter is excluded from
-    the RMS estimate when the burst is long enough.
-    """
-    trim = int(np.ceil(span_symbols * sps / 2))
-
-    if len(burst) > 2 * trim:
-        reference = burst[trim:-trim]
-    else:
-        reference = burst
-
-    power = np.mean(np.abs(reference) ** 2)
-
-    if not np.isfinite(power) or power < 1e-12:
-        raise ValueError(f"Invalid burst power for RMS normalization: {power}")
-
-    return (burst / np.sqrt(power)).astype(np.complex64)
 
 
 def bits(rng, nbits: int) -> np.ndarray:

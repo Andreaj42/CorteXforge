@@ -39,3 +39,25 @@ def rrc_taps(beta: float, sps: int, span: int) -> np.ndarray:
     taps /= np.sqrt(np.sum(taps**2) + 1e-12)
 
     return taps.astype(np.float32)
+
+
+def normalize_burst_rms(
+    burst: np.ndarray,
+    sps: int,
+    span_symbols: int,
+) -> np.ndarray:
+    """
+    Normalize the steady-state part of a shaped burst to unit RMS.
+
+    The transient region induced by the finite RRC filter is excluded from
+    the RMS estimate when the burst is long enough.
+    """
+    trim = int(np.ceil(span_symbols * sps / 2))
+    if trim > 0 and len(burst) > 2 * trim:
+        reference = burst[trim:-trim]
+    else:
+        reference = burst
+    power = np.mean(np.abs(reference) ** 2)
+    if not np.isfinite(power) or power < 1e-12:
+        raise ValueError(f"Invalid burst power for RMS normalization: {power}")
+    return (burst / np.sqrt(power)).astype(np.complex64)
